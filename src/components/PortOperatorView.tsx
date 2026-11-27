@@ -194,7 +194,9 @@ function PortConfigCard({
 }
 
 export function PortOperatorView({ activeTab }: PortOperatorViewProps) {
-  const { ports, voyages, bookings, refresh } = useNetworkData();
+  const { ports, voyages, bookings, refresh, assignedPortIds } = useNetworkData();
+  const assignedPorts = ports.filter((port) => assignedPortIds.includes(port.id));
+  const assignedPortNames = new Set(assignedPorts.map((port) => port.name));
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
@@ -258,7 +260,12 @@ export function PortOperatorView({ activeTab }: PortOperatorViewProps) {
 
       {activeTab === 'ports' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {ports.map((port) => (
+          {!assignedPorts.length && (
+            <p className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-700">
+              Ask an administrator to assign your port under Port staff access.
+            </p>
+          )}
+          {assignedPorts.map((port) => (
             <PortConfigCard key={port.id} port={port} onSave={handleSavePort} />
           ))}
         </div>
@@ -347,7 +354,7 @@ export function PortOperatorView({ activeTab }: PortOperatorViewProps) {
                           {b.coastalRequired && b.status !== 'Delivered' && (
                             <span className="text-xs font-semibold text-sky-800">Record in Coastal Consignments</span>
                           )}
-                          {!b.coastalRequired && b.status === 'Confirmed' && (
+                          {!b.coastalRequired && b.originPort && assignedPortNames.has(b.originPort) && b.status === 'Confirmed' && (
                             <button
                               type="button"
                               disabled={updatingId === b.id}
@@ -357,7 +364,7 @@ export function PortOperatorView({ activeTab }: PortOperatorViewProps) {
                               Start Loading
                             </button>
                           )}
-                          {!b.coastalRequired && b.status === 'Loading' && (
+                          {!b.coastalRequired && b.originPort && assignedPortNames.has(b.originPort) && b.status === 'Loading' && (
                             <button
                               type="button"
                               disabled={updatingId === b.id}
@@ -367,7 +374,7 @@ export function PortOperatorView({ activeTab }: PortOperatorViewProps) {
                               Mark Loaded
                             </button>
                           )}
-                          {!b.coastalRequired && b.status === 'Loaded' && (
+                          {!b.coastalRequired && b.originPort && assignedPortNames.has(b.originPort) && b.status === 'Loaded' && (
                             <button
                               type="button"
                               disabled={updatingId === b.id}
@@ -377,7 +384,7 @@ export function PortOperatorView({ activeTab }: PortOperatorViewProps) {
                               Sail / In Transit
                             </button>
                           )}
-                          {!b.coastalRequired && b.status === 'In Transit' && (
+                          {!b.coastalRequired && b.destinationPort && assignedPortNames.has(b.destinationPort) && b.status === 'In Transit' && (
                             <button
                               type="button"
                               disabled={updatingId === b.id}

@@ -6,10 +6,11 @@ import { useNetworkData } from '../context/NetworkDataContext';
 import type { VoyageOptimizationResult } from '../shared/types';
 import { CapacityVisualizer, RoundTripUtilizationChart } from './CapacityVisualizer';
 
-export function VoyagePlannerView() {
+export function VoyagePlannerView({ initialVoyageId = '' }: { initialVoyageId?: string }) {
   const { user } = useAuth();
-  const { voyages, vessels, ports, cargo, bookings, refresh } = useNetworkData();
-  const [selectedVoyageId, setSelectedVoyageId] = useState<string>('');
+  const { voyages: networkVoyages, vessels, ports, cargo, bookings, refresh } = useNetworkData();
+  const voyages = useMemo(() => networkVoyages.filter((voyage) => user?.role === 'admin' || voyage.operatorId === user?.id), [networkVoyages, user?.id, user?.role]);
+  const [selectedVoyageId, setSelectedVoyageId] = useState(initialVoyageId);
   const [optimization, setOptimization] = useState<VoyageOptimizationResult | null>(null);
   const [optimizing, setOptimizing] = useState(false);
   const [approvingLeg, setApprovingLeg] = useState<'outbound' | 'return' | null>(null);
@@ -173,6 +174,7 @@ export function VoyagePlannerView() {
             <select
               id="planner-voyage-select"
               value={selectedVoyageId}
+              disabled={optimizing || approvingLeg !== null || bookingBusyId !== null}
               onChange={(event) => {
                 setSelectedVoyageId(event.target.value);
                 setOptimization(null);
@@ -189,7 +191,7 @@ export function VoyagePlannerView() {
             </select>
           </div>
           <button
-            type="button" disabled={optimizing || !selectedVoyage} onClick={() => void handleOptimize()}
+            type="button" disabled={optimizing || approvingLeg !== null || bookingBusyId !== null || !selectedVoyage} onClick={() => void handleOptimize()}
             className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-tide px-4 py-2.5 text-sm font-bold text-white hover:bg-harbor disabled:opacity-50"
           >
             <Play className="size-4" aria-hidden="true" /> {optimizing ? 'Finding cargo matches?' : 'Optimise cargo'}
@@ -325,7 +327,7 @@ export function VoyagePlannerView() {
                               : b.status}
                         </td>
                         <td className="py-3 text-right">
-                          {canApprove && (b.status === 'Requested' || b.status === 'Proposed') ? (
+                          {canApprove && b.status === 'Requested' ? (
                             <div className="inline-flex items-center justify-end gap-2">
                               <button
                                 type="button"
@@ -504,7 +506,7 @@ export function VoyagePlannerView() {
                               : b.status}
                         </td>
                         <td className="py-3 text-right">
-                          {canApprove && (b.status === 'Requested' || b.status === 'Proposed') ? (
+                          {canApprove && b.status === 'Requested' ? (
                             <button
                               type="button"
                               disabled={bookingBusyId === b.id}
@@ -670,7 +672,7 @@ export function VoyagePlannerView() {
                                   : b.status}
                             </td>
                             <td className="py-2.5 text-right">
-                              {canApprove && (b.status === 'Requested' || b.status === 'Proposed') ? (
+                              {canApprove && b.status === 'Requested' ? (
                                 <button
                                   type="button"
                                   disabled={bookingBusyId === b.id}

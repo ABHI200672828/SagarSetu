@@ -2,6 +2,7 @@
 import { Anchor, ArrowLeft, ArrowRight, ChevronDown, Compass, Eye, EyeOff, Package, ShieldCheck } from 'lucide-react';
 import heroImage from '../assets/images/hero_coastal_vessel_1795769660317.jpg';
 import { useAuth } from '../context/AuthContext';
+import { googleSignInAvailable } from '../lib/firebase';
 import type { UserRole } from '../shared/types';
 import { SiteBrand } from './SiteBrand';
 
@@ -18,7 +19,7 @@ const fieldClass = 'w-full min-w-0 rounded-xl border border-harbor/20 bg-white p
 const labelClass = 'mb-1.5 block text-sm font-bold text-harbor';
 
 export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
-  const { login, register, demoLogin, googleLogin } = useAuth();
+  const { login, register, demoLogin, googleLogin, demoAccountsEnabled } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
@@ -158,17 +159,21 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
               </fieldset>
             </form>
 
-            <div className="my-4 flex items-center gap-3 text-xs text-harbor/70">
-              <span className="h-px flex-1 bg-harbor/10" /> or <span className="h-px flex-1 bg-harbor/10" />
-            </div>
-            <button
-              type="button"
-              disabled={pending !== null}
-              onClick={() => void authenticate('google', () => googleLogin(role))}
-              className="w-full cursor-pointer rounded-xl border border-harbor/20 px-4 py-3 text-sm font-bold transition-colors hover:bg-sail focus-visible:outline-2 focus-visible:outline-tide disabled:opacity-60"
-            >
-              {pending === 'google' ? 'Connecting to Google…' : 'Continue with Google'}
-            </button>
+            {googleSignInAvailable && (
+              <>
+                <div className="my-4 flex items-center gap-3 text-xs text-harbor/70">
+                  <span className="h-px flex-1 bg-harbor/10" /> or <span className="h-px flex-1 bg-harbor/10" />
+                </div>
+                <button
+                  type="button"
+                  disabled={pending !== null}
+                  onClick={() => void authenticate('google', () => googleLogin(role))}
+                  className="w-full cursor-pointer rounded-xl border border-harbor/20 px-4 py-3 text-sm font-bold transition-colors hover:bg-sail focus-visible:outline-2 focus-visible:outline-tide disabled:opacity-60"
+                >
+                  {pending === 'google' ? 'Connecting to Google…' : 'Continue with Google'}
+                </button>
+              </>
+            )}
 
             <p className="mt-5 text-center text-sm text-harbor/75">
               {isLogin ? 'New to Sagar Setu?' : 'Already have an account?'}{' '}
@@ -178,7 +183,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
             </p>
           </div>
 
-          {isLogin && (
+          {isLogin && demoAccountsEnabled && (
             <details className="group mt-4 rounded-2xl border border-harbor/15 bg-white/70 px-4 sm:px-5">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg py-3.5 text-sm font-bold focus-visible:outline-2 focus-visible:outline-tide [&::-webkit-details-marker]:hidden">
                 Sign in to a demo account <ChevronDown className="size-4 text-tide transition-transform group-open:rotate-180" aria-hidden="true" />

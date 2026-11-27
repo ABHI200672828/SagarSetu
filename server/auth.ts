@@ -5,6 +5,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { getApp, getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { db, mapUser } from './db';
+import { canUseAccount } from './config';
 import type { UserProfile, UserRole } from '../src/shared/types';
 
 const SESSION_SECRET =
@@ -41,7 +42,7 @@ export async function verifyFirebaseToken(idToken: string): Promise<{
   try {
     const app = getApps().length ? getApp() : initializeApp({ projectId: firebaseProjectId });
     const decoded = await getAuth(app).verifyIdToken(idToken);
-    if (!decoded.email) return null;
+    if (!decoded.email || decoded.email_verified !== true) return null;
     return {
       uid: decoded.uid,
       email: decoded.email,
@@ -98,7 +99,11 @@ function parseCookies(cookieHeader: string | undefined): Record<string, string> 
     if (idx > 0) {
       const key = part.slice(0, idx).trim();
       const val = part.slice(idx + 1).trim();
+    try {
       cookies[key] = decodeURIComponent(val);
+    } catch {
+      // Ignore a malformed cookie.
+    }
     }
   }
   return cookies;
@@ -145,13 +150,6 @@ export function extractAuthenticatedUser(req: Request): UserProfile | null {
 
   if (authHeader && authHeader.startsWith('Bearer ')) {
     token = authHeader.slice(7).trim();
-  } else if (
-    req.method === 'GET' &&
-    req.path === '/events' &&
-    typeof req.query?.token === 'string' &&
-    req.query.token.trim()
-  ) {
-    token = req.query.token.trim();
   } else {
     const cookies = parseCookies(req.headers.cookie);
     if (cookies[COOKIE_NAME]) {
@@ -180,7 +178,7 @@ export function extractAuthenticatedUser(req: Request): UserProfile | null {
   }
 
   const payload = verifySessionToken(token);
-  if (!payload) return null;
+  if (!payload || !canUseAccount(payload.uid)) return null;
 
   const row = db.prepare('SELECT * FROM users WHERE id = ?').get(payload.uid) as
     | Record<string, unknown>

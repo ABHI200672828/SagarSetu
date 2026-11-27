@@ -19,14 +19,16 @@ Version 1 web platform built for **SANKALP'26** to consolidate compatible coasta
 
 ### 1. Node.js + Vite + Firebase (Default / AI Studio)
 
-For a fresh clone, copy `firebase-applet-config.example.json` to `firebase-applet-config.json` before starting the app. Fill in your Firebase Web App configuration to use Google sign-in and Firestore. Keep that file and your local `.env` out of Git.
+Use Node.js 22.14 or newer. Email/password and local demo sign-in work without Firebase. To enable Google sign-in and Firestore, copy `firebase-applet-config.example.json` to `firebase-applet-config.json` and fill in your Firebase Web App configuration. Keep that file and your local `.env` out of Git.
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
 Open `http://localhost:3000`.
+
+For a production-style run, use `npm run build` followed by `npm start`. Seeded accounts and the demo sign-in endpoint are disabled by default in this mode. Set `ENABLE_DEMO_ACCOUNTS=true` only for an isolated demonstration instance. Configure `ADMIN_EMAIL` to bootstrap a new administrator through verified Firebase sign-in. Assign port staff their authorised ports before they edit readiness or record milestones.
 
 ### 2. Run Automated Tests
 

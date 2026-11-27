@@ -1,5 +1,5 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { apiRequest, getAuthToken } from '../lib/api';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { apiRequest } from '../lib/api';
 import { useAuth } from './AuthContext';
 import type {
   Booking,
@@ -18,6 +18,7 @@ interface NetworkState {
   voyages: Voyage[];
   bookings: Booking[];
   paymentProfiles: OperatorPaymentProfile[];
+  assignedPortIds: string[];
   notifications: NotificationItem[];
   loading: boolean;
   error: string | null;
@@ -35,12 +36,15 @@ export function NetworkDataProvider({ children }: { children: React.ReactNode })
   const [voyages, setVoyages] = useState<Voyage[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [paymentProfiles, setPaymentProfiles] = useState<OperatorPaymentProfile[]>([]);
+  const [assignedPortIds, setAssignedPortIds] = useState<string[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(Boolean(user));
   const [error, setError] = useState<string | null>(null);
+  const refreshVersion = useRef(0);
 
   const refresh = useCallback(async () => {
     if (!user) return;
+    const version = ++refreshVersion.current;
     try {
       const data = await apiRequest<{
         ports: Port[];
@@ -49,18 +53,23 @@ export function NetworkDataProvider({ children }: { children: React.ReactNode })
         voyages: Voyage[];
         bookings: Booking[];
         paymentProfiles?: OperatorPaymentProfile[];
+        assignedPortIds?: string[];
         notifications: NotificationItem[];
       }>('/api/network-state');
+      if (version !== refreshVersion.current) return;
       setPorts(data.ports);
       setCargo(data.cargo);
       setVessels(data.vessels);
       setVoyages(data.voyages);
       setBookings(data.bookings);
       setPaymentProfiles(data.paymentProfiles ?? []);
+      setAssignedPortIds(data.assignedPortIds ?? []);
       setNotifications(data.notifications);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load network state.');
+      if (version === refreshVersion.current) {
+        setError(err instanceof Error ? err.message : 'Unable to load network state.');
+      }
     }
   }, [user]);
 
@@ -72,6 +81,7 @@ export function NetworkDataProvider({ children }: { children: React.ReactNode })
       setVoyages([]);
       setBookings([]);
       setPaymentProfiles([]);
+      setAssignedPortIds([]);
       setNotifications([]);
       return;
     }
@@ -79,12 +89,8 @@ export function NetworkDataProvider({ children }: { children: React.ReactNode })
     setLoading(true);
     refresh().finally(() => setLoading(false));
 
-    // Real-time coordination via Server-Sent Events (pass tab token so multi-tab / iframe works cleanly)
-    const token = getAuthToken();
-    const eventsUrl = token
-      ? `/api/events?token=${encodeURIComponent(token)}`
-      : '/api/events';
-    const es = new EventSource(eventsUrl, { withCredentials: true });
+    // Authenticate the event stream with the session cookie. Polling covers clients that block it.
+    const es = new EventSource('/api/events', { withCredentials: true });
     es.onmessage = (event) => {
       try {
         const parsed = JSON.parse(event.data) as { type?: string };
@@ -112,6 +118,7 @@ export function NetworkDataProvider({ children }: { children: React.ReactNode })
     }, 5000);
 
     return () => {
+      refreshVersion.current++;
       es.close();
       window.removeEventListener('focus', handleFocus);
       document.removeEventListener('visibilitychange', handleVisibility);
@@ -133,6 +140,7 @@ export function NetworkDataProvider({ children }: { children: React.ReactNode })
         voyages,
         bookings,
         paymentProfiles,
+        assignedPortIds,
         notifications,
         loading,
         error,

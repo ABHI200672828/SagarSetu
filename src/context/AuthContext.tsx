@@ -6,6 +6,7 @@ import type { UserProfile, UserRole } from '../shared/types';
 interface AuthContextValue {
   user: UserProfile | null;
   loading: boolean;
+  demoAccountsEnabled: boolean;
   login: (email: string, password: string) => Promise<UserProfile>;
   register: (input: {
     name: string;
@@ -24,14 +25,16 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [demoAccountsEnabled, setDemoAccountsEnabled] = useState(false);
 
   useEffect(() => {
     let active = true;
-    apiRequest<{ user: UserProfile | null; token: string | null }>('/api/auth/me')
+    apiRequest<{ user: UserProfile | null; token: string | null; demoAccountsEnabled: boolean }>('/api/auth/me')
       .then((res) => {
         if (!active) return;
         setAuthToken(res.token);
         setUser(res.user);
+        setDemoAccountsEnabled(res.demoAccountsEnabled === true);
       })
       .catch(() => {
         if (!active) return;
@@ -107,7 +110,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, demoLogin, googleLogin, logout }}>
+    <AuthContext.Provider value={{ user, loading, demoAccountsEnabled, login, register, demoLogin, googleLogin, logout }}>
       {children}
     </AuthContext.Provider>
   );

@@ -2,10 +2,10 @@ import crypto from 'node:crypto';
 import express from 'express';
 import type { Response } from 'express';
 import { createCoastalRouter } from './coastal';
+import { adminEmail, canUseAccount, demoAccountIds, demoAccountsEnabled } from './config';
 import { isCoastalPilotCargo } from '../src/shared/coastal';
 import {
   db,
-  DEMO_PASSWORD,
   hashPassword,
   mapAuditLog,
   mapBooking,
@@ -40,7 +40,7 @@ import {
   isValidUtrReference,
   MAX_QR_IMAGE_BYTES,
 } from '../src/shared/payments';
-import type { BookingLeg, UserProfile, UserRole } from '../src/shared/types';
+import type { Booking, BookingLeg, Cargo, UserProfile, UserRole, Voyage } from '../src/shared/types';
 
 const sseClients = new Set<Response>();
 
@@ -105,8 +105,36 @@ function getAllPaymentProfiles() {
     .map((r) => mapPaymentProfile(r as Record<string, unknown>));
 }
 
+function getAssignedPortIds(userId: string): string[] {
+  return (db.prepare('SELECT port_id FROM coastal_port_assignments WHERE user_id = ?').all(userId) as Array<{ port_id: string }>)
+    .map((assignment) => assignment.port_id);
+}
+
+function canReadPayment(user: UserProfile, booking: Booking): boolean {
+  return user.role === 'admin' || user.id === booking.ownerId || user.id === booking.operatorId;
+}
+
+function getBookingsForNetwork(user: UserProfile, bookings = getAllBookings()) {
+  return bookings.map((booking) => {
+    if (canReadPayment(user, booking)) return booking;
+    const { freightAmountInr, paymentStatus, paymentMethod, paymentReference, paidAt, ...shared } = booking;
+    return shared;
+  });
+}
+
+function checkBookingEligibility(booking: Booking, cargo: Cargo, voyage: Voyage): string | undefined {
+  const vesselRow = db.prepare('SELECT * FROM vessels WHERE id = ?').get(voyage.vesselId);
+  if (!vesselRow) return 'The assigned vessel is unavailable.';
+  const ports = new Map(getAllPorts().map((port) => [port.name, port]));
+  return evaluateCargoEligibility(cargo, voyage, mapVessel(vesselRow), ports, booking.leg, 'confirmation').reasons[0];
+}
+
 export function createApiRouter(): express.Router {
   const router = express.Router();
+  router.use((_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  });
   router.use(createCoastalRouter(broadcastEvent));
 
   // Public overview metrics for Landing Page (no PII)
@@ -165,11 +193,11 @@ export function createApiRouter(): express.Router {
   router.get('/auth/me', (req, res) => {
     const user = extractAuthenticatedUser(req);
     if (!user) {
-      res.json({ user: null, token: null });
+      res.json({ user: null, token: null, demoAccountsEnabled });
       return;
     }
     const token = signSessionToken(user);
-    res.json({ user, token });
+    res.json({ user, token, demoAccountsEnabled });
   });
 
   router.post('/auth/login', (req, res) => {
@@ -181,7 +209,7 @@ export function createApiRouter(): express.Router {
     const row = db
       .prepare('SELECT * FROM users WHERE LOWER(email) = LOWER(?)')
       .get(email.trim()) as Record<string, unknown> | undefined;
-    if (!row || !verifyPassword(password, String(row.password_hash))) {
+    if (!row || !canUseAccount(String(row.id)) || !verifyPassword(password, String(row.password_hash))) {
       res.status(401).json({ error: 'Invalid email or password.' });
       return;
     }
@@ -208,6 +236,10 @@ export function createApiRouter(): express.Router {
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       res.status(400).json({ error: 'Please enter a valid email address.' });
+      return;
+    }
+    if (email.trim().toLowerCase() === adminEmail) {
+      res.status(400).json({ error: 'Use Google sign-in for the configured administrator account.' });
       return;
     }
     if (password.length < 6) {
@@ -246,25 +278,23 @@ export function createApiRouter(): express.Router {
   });
 
   router.post('/auth/demo-login', (req, res) => {
+    if (!demoAccountsEnabled) {
+      res.status(404).json({ error: 'Demo accounts are disabled.' });
+      return;
+    }
     const { role } = req.body ?? {};
-    const demoEmailMap: Record<string, string> = {
-      cargo_owner: 'owner@malabartraders.in',
-      vessel_operator: 'operator@coastalexpress.in',
-      port_operator: 'port@newmangalore.in',
-      admin: 'admin@sagarsetu.in',
-    };
-    const email = demoEmailMap[String(role)];
-    if (!email) {
+    if (typeof role !== 'string' || !Object.hasOwn(demoAccountIds, role)) {
       res.status(400).json({ error: 'Invalid demo role requested.' });
       return;
     }
-    const row = db.prepare('SELECT * FROM users WHERE email = ?').get(email) as
+    const id = demoAccountIds[role as UserRole];
+    const row = db.prepare('SELECT * FROM users WHERE id = ?').get(id) as
       | Record<string, unknown>
       | undefined;
     if (!row) {
       seedDemoData(false);
     }
-    const finalRow = db.prepare('SELECT * FROM users WHERE email = ?').get(email) as
+    const finalRow = db.prepare('SELECT * FROM users WHERE id = ?').get(id) as
       | Record<string, unknown>
       | undefined;
     if (!finalRow) {
@@ -274,7 +304,7 @@ export function createApiRouter(): express.Router {
     const user = mapUser(finalRow);
     const token = signSessionToken(user);
     setSessionCookie(req, res, token);
-    res.json({ user, token, demoPasswordHint: DEMO_PASSWORD });
+    res.json({ user, token });
   });
 
   router.post('/auth/firebase', async (req, res) => {
@@ -292,15 +322,20 @@ export function createApiRouter(): express.Router {
     let row = db
       .prepare('SELECT * FROM users WHERE LOWER(email) = LOWER(?)')
       .get(verified.email) as Record<string, unknown> | undefined;
+    const firebaseAccountId = `fb-${verified.uid.slice(0, 16)}`;
+    if (row && row.id !== firebaseAccountId) {
+      res.status(409).json({ error: 'This email is already registered with another sign-in method. Use the original method to sign in.' });
+      return;
+    }
 
     if (!row) {
       const assignedRole: UserRole =
-        verified.email.toLowerCase() === 'abhishekashaukar@gmail.com'
+        verified.email.toLowerCase() === adminEmail
           ? 'admin'
           : ['cargo_owner', 'vessel_operator', 'port_operator'].includes(String(role))
             ? (role as UserRole)
             : 'cargo_owner';
-      const id = `fb-${verified.uid.slice(0, 16)}`;
+      const id = firebaseAccountId;
       const now = new Date().toISOString();
       const randomPass = hashPassword(crypto.randomBytes(24).toString('hex'));
       db.prepare(
@@ -317,6 +352,10 @@ export function createApiRouter(): express.Router {
       row = db.prepare('SELECT * FROM users WHERE id = ?').get(id) as Record<string, unknown>;
     }
 
+    if (!canUseAccount(String(row.id))) {
+      res.status(403).json({ error: 'Demo accounts are disabled.' });
+      return;
+    }
     const user = mapUser(row);
     const token = signSessionToken(user);
     setSessionCookie(req, res, token);
@@ -336,7 +375,11 @@ export function createApiRouter(): express.Router {
     const vessels = getAllVessels();
     const voyages = getAllVoyages();
     const bookings = getAllBookings();
-    const paymentProfiles = getAllPaymentProfiles();
+    const payableOperators = new Set(bookings
+      .filter((booking) => booking.ownerId === user.id && !['Requested', 'Proposed', 'Rejected'].includes(booking.status))
+      .map((booking) => booking.operatorId));
+    const paymentProfiles = getAllPaymentProfiles().filter((profile) =>
+      user.role === 'admin' || profile.operatorId === user.id || payableOperators.has(profile.operatorId));
     const notifications = db
       .prepare('SELECT * FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 30')
       .all(user.id)
@@ -347,8 +390,9 @@ export function createApiRouter(): express.Router {
       cargo,
       vessels,
       voyages,
-      bookings,
+      bookings: getBookingsForNetwork(user, bookings),
       paymentProfiles,
+      assignedPortIds: user.role === 'port_operator' ? getAssignedPortIds(user.id) : [],
       notifications,
     });
   });
@@ -360,6 +404,10 @@ export function createApiRouter(): express.Router {
 
   router.patch('/ports/:id', requireAuth, requireRole('port_operator', 'admin'), (req: AuthenticatedRequest, res) => {
     const { id } = req.params;
+    if (req.user!.role === 'port_operator' && !getAssignedPortIds(req.user!.id).includes(id)) {
+      res.status(403).json({ error: 'Only staff assigned to this port may update its readiness.' });
+      return;
+    }
     const existing = db.prepare('SELECT * FROM ports WHERE id = ?').get(id) as Record<string, unknown> | undefined;
     if (!existing) {
       res.status(404).json({ error: 'Port not found.' });
@@ -724,6 +772,11 @@ export function createApiRouter(): express.Router {
       availableVolumeM3: Number(availableVolumeM3),
     };
 
+    const portNames = new Set(getAllPorts().map((port) => port.name));
+    if (!portNames.has(candidate.originPort) || !portNames.has(candidate.destinationPort)) {
+      res.status(400).json({ error: 'Select registered origin and destination ports.' });
+      return;
+    }
     const validation = validateVoyageSchedule(candidate, vessel, existingVoyages);
     if (!validation.valid) {
       res.status(400).json({ error: validation.error });
@@ -762,7 +815,7 @@ export function createApiRouter(): express.Router {
   });
 
   // Mathematical Cargo Optimization
-  router.post('/voyages/:id/optimize', requireAuth, (req: AuthenticatedRequest, res) => {
+  router.post('/voyages/:id/optimize', requireAuth, requireRole('vessel_operator', 'admin'), (req: AuthenticatedRequest, res) => {
     const voyageRow = db.prepare('SELECT * FROM voyages WHERE id = ?').get(req.params.id) as
       | Record<string, unknown>
       | undefined;
@@ -771,6 +824,10 @@ export function createApiRouter(): express.Router {
       return;
     }
     const voyage = mapVoyage(voyageRow);
+    if (req.user!.role !== 'admin' && voyage.operatorId !== req.user!.id) {
+      res.status(403).json({ error: 'Only the assigned vessel operator can optimise this voyage.' });
+      return;
+    }
     const vesselRow = db.prepare('SELECT * FROM vessels WHERE id = ?').get(voyage.vesselId) as
       | Record<string, unknown>
       | undefined;
@@ -864,12 +921,12 @@ export function createApiRouter(): express.Router {
         }
 
         const existingBooking = db
-          .prepare("SELECT id FROM bookings WHERE cargo_id = ? AND status != 'Rejected'")
-          .get(cargo.id);
+          .prepare("SELECT id FROM bookings WHERE cargo_id = ? AND (voyage_id = ? OR status != 'Rejected')")
+          .get(cargo.id, voyage.id);
         if (existingBooking) {
           db.exec('ROLLBACK');
           res.status(409).json({
-            error: `"${cargo.cargoName}" already has an active booking or proposal.`,
+            error: `"${cargo.cargoName}" already has an active booking or was previously declined for this voyage.`,
           });
           return;
         }
@@ -989,8 +1046,8 @@ export function createApiRouter(): express.Router {
   });
 
   // Bookings endpoints (transactional acceptance & status progression)
-  router.get('/bookings', requireAuth, (_req, res) => {
-    res.json({ bookings: getAllBookings() });
+  router.get('/bookings', requireAuth, (req: AuthenticatedRequest, res) => {
+    res.json({ bookings: getBookingsForNetwork(req.user!) });
   });
 
   router.post('/bookings/:id/respond', requireAuth, requireRole('cargo_owner', 'admin'), (req: AuthenticatedRequest, res) => {
@@ -1046,6 +1103,12 @@ export function createApiRouter(): express.Router {
       }
 
       // Accept: Transactional capacity check to prevent overloading
+      const eligibilityError = checkBookingEligibility(booking, cargo, voyage);
+      if (eligibilityError) {
+        db.exec('ROLLBACK');
+        res.status(409).json({ error: eligibilityError });
+        return;
+      }
       const curWeight = booking.leg === 'outbound' ? voyage.allocatedTonnes : voyage.returnAllocatedTonnes;
       const curVolume = booking.leg === 'outbound' ? voyage.allocatedVolumeM3 : voyage.returnAllocatedVolumeM3;
 
@@ -1155,12 +1218,14 @@ export function createApiRouter(): express.Router {
       }
 
       const existingBooking = db
-        .prepare("SELECT id, status FROM bookings WHERE cargo_id = ? AND status != 'Rejected'")
-        .get(cargo.id) as { id: string; status: string } | undefined;
+        .prepare("SELECT id, status FROM bookings WHERE cargo_id = ? AND (voyage_id = ? OR status != 'Rejected')")
+        .get(cargo.id, voyage.id) as { id: string; status: string } | undefined;
       if (existingBooking) {
         db.exec('ROLLBACK');
         res.status(409).json({
-          error: `"${cargo.cargoName}" already has an active booking (${existingBooking.status}).`,
+          error: existingBooking.status === 'Rejected'
+            ? 'This shipment was already declined for the selected voyage. Choose another sailing.'
+            : `"${cargo.cargoName}" already has an active booking (${existingBooking.status}).`,
         });
         return;
       }
@@ -1288,6 +1353,11 @@ export function createApiRouter(): express.Router {
           res.status(409).json({ error: `Booking is already "${booking.status}".` });
           return;
         }
+        if (booking.status === 'Proposed' && action === 'approve') {
+          db.exec('ROLLBACK');
+          res.status(409).json({ error: 'This proposal is waiting for the cargo owner to accept it.' });
+          return;
+        }
 
         const voyage = mapVoyage(
           db.prepare('SELECT * FROM voyages WHERE id = ?').get(booking.voyageId) as Record<string, unknown>
@@ -1315,6 +1385,12 @@ export function createApiRouter(): express.Router {
           return;
         }
 
+        const eligibilityError = checkBookingEligibility(booking, cargo, voyage);
+        if (eligibilityError) {
+          db.exec('ROLLBACK');
+          res.status(409).json({ error: eligibilityError });
+          return;
+        }
         const curWeight = booking.leg === 'outbound' ? voyage.allocatedTonnes : voyage.returnAllocatedTonnes;
         const curVolume = booking.leg === 'outbound' ? voyage.allocatedVolumeM3 : voyage.returnAllocatedVolumeM3;
 
@@ -1412,6 +1488,18 @@ export function createApiRouter(): express.Router {
           res.status(403).json({ error: 'Only the assigned vessel operator can update this booking.' });
           return;
         }
+        const cargo = mapCargo(
+          db.prepare('SELECT * FROM cargo WHERE id = ?').get(booking.cargoId) as Record<string, unknown>
+        );
+        if (user.role === 'port_operator') {
+          const portName = status === 'Delivered' ? cargo.destinationPort : cargo.originPort;
+          const port = getAllPorts().find((entry) => entry.name === portName);
+          if (!port || !getAssignedPortIds(user.id).includes(port.id)) {
+            db.exec('ROLLBACK');
+            res.status(403).json({ error: 'Only staff assigned to this port can record this milestone.' });
+            return;
+          }
+        }
 
         db.prepare('UPDATE bookings SET status = ? WHERE id = ?').run(status, booking.id);
         db.prepare('UPDATE cargo SET status = ? WHERE id = ?').run(status, booking.cargoId);
@@ -1422,9 +1510,6 @@ export function createApiRouter(): express.Router {
           db.prepare("UPDATE voyages SET status = 'In Transit' WHERE id = ?").run(booking.voyageId);
         }
 
-        const cargo = mapCargo(
-          db.prepare('SELECT * FROM cargo WHERE id = ?').get(booking.cargoId) as Record<string, unknown>
-        );
         createNotification(
           booking.ownerId,
           status === 'Delivered' ? 'Goods Reached Destination' : `Shipment Status: ${status}`,
@@ -1536,7 +1621,7 @@ export function createApiRouter(): express.Router {
       const user = req.user!;
       const { paymentMethod, paymentReference } = req.body ?? {};
       if (paymentMethod !== 'UPI_QR') {
-        res.status(400).json({ error: 'Use the vessel operator?s uploaded UPI QR code.' });
+        res.status(400).json({ error: 'Use the UPI QR code uploaded by the vessel operator.' });
         return;
       }
       if (typeof paymentReference !== 'string' || !isValidUtrReference(paymentReference)) {
@@ -1764,6 +1849,10 @@ export function createApiRouter(): express.Router {
   });
 
   router.post('/admin/reset-demo', requireAuth, requireRole('admin'), (req: AuthenticatedRequest, res) => {
+    if (!demoAccountsEnabled) {
+      res.status(404).json({ error: 'Demo accounts are disabled.' });
+      return;
+    }
     if (db.prepare('SELECT 1 FROM coastal_consignments LIMIT 1').get()) {
       res.status(409).json({ error: 'This database contains consignment records. Use a separate demo database for resets.' });
       return;

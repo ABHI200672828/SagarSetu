@@ -144,10 +144,17 @@ export default function App() {
   return (
     <ErrorBoundary>
       <AuthProvider>
-        <NetworkDataProvider>
-          <AppShell />
-        </NetworkDataProvider>
+        <SessionWorkspace />
       </AuthProvider>
     </ErrorBoundary>
+  );
+}
+
+function SessionWorkspace() {
+  const { user } = useAuth();
+  return (
+    <NetworkDataProvider key={user?.id ?? 'signed-out'}>
+      <AppShell />
+    </NetworkDataProvider>
   );
 }

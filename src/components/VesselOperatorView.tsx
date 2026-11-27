@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { CalendarPlus, CheckCircle2, QrCode, Ship, Trash2, Upload, XCircle } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
@@ -8,7 +8,7 @@ import {
   isSafeRasterQrDataUrl,
   MAX_QR_IMAGE_BYTES,
 } from '../shared/payments';
-import { COMMODITY_TYPES, HANDLING_CAPABILITIES } from '../shared/types';
+import { COMMODITY_TYPES, HANDLING_CAPABILITIES, type Voyage } from '../shared/types';
 import { VoyagePlannerView } from './VoyagePlannerView';
 
 interface VesselOperatorViewProps {
@@ -18,7 +18,10 @@ interface VesselOperatorViewProps {
 
 export function VesselOperatorView({ activeTab, onChangeTab }: VesselOperatorViewProps) {
   const { user } = useAuth();
-  const { vessels, voyages, ports, bookings, paymentProfiles, refresh } = useNetworkData();
+  const { vessels: networkVessels, voyages: networkVoyages, ports, bookings: networkBookings, paymentProfiles, refresh } = useNetworkData();
+  const vessels = useMemo(() => networkVessels.filter((item) => item.operatorId === user?.id), [networkVessels, user?.id]);
+  const voyages = networkVoyages.filter((item) => item.operatorId === user?.id);
+  const bookings = networkBookings.filter((item) => item.operatorId === user?.id);
 
   // Register Vessel state
   const [vesselName, setVesselName] = useState('');
@@ -40,7 +43,8 @@ export function VesselOperatorView({ activeTab, onChangeTab }: VesselOperatorVie
   const [homePort, setHomePort] = useState('New Mangalore Port');
 
   // Create Voyage state
-  const [voyageVesselId, setVoyageVesselId] = useState(vessels[0]?.id || 'vessel-coastal-express');
+  const [voyageVesselId, setVoyageVesselId] = useState('');
+  const [plannerVoyageId, setPlannerVoyageId] = useState('');
   const [originPort, setOriginPort] = useState('New Mangalore Port');
   const [destinationPort, setDestinationPort] = useState('Cochin Port');
   const [departureDate, setDepartureDate] = useState('2026-12-10');
@@ -50,6 +54,16 @@ export function VesselOperatorView({ activeTab, onChangeTab }: VesselOperatorVie
   const [availTonnes, setAvailTonnes] = useState('300');
   const [availVolume, setAvailVolume] = useState('900');
   const [bookingVoyageFilter, setBookingVoyageFilter] = useState<string>('all');
+
+  useEffect(() => {
+    if (vessels.some((vessel) => vessel.id === voyageVesselId)) return;
+    const first = vessels[0];
+    setVoyageVesselId(first?.id ?? '');
+    if (first) {
+      setAvailTonnes(String(first.capacityTonnes));
+      setAvailVolume(String(first.capacityVolumeM3));
+    }
+  }, [vessels, voyageVesselId]);
 
   // Uploaded payment QR
   const myProfile =
@@ -68,7 +82,7 @@ export function VesselOperatorView({ activeTab, onChangeTab }: VesselOperatorVie
   const [error, setError] = useState<string | null>(null);
 
   if (activeTab === 'planner') {
-    return <VoyagePlannerView />;
+    return <VoyagePlannerView initialVoyageId={plannerVoyageId} />;
   }
 
   function toggleArrayItem(list: string[], item: string, setter: (next: string[]) => void) {
@@ -115,10 +129,10 @@ export function VesselOperatorView({ activeTab, onChangeTab }: VesselOperatorVie
     setFeedback(null);
     setBusy(true);
     try {
-      await apiRequest('/api/voyages', {
+      const { voyage } = await apiRequest<{ voyage: Voyage }>('/api/voyages', {
         method: 'POST',
         body: JSON.stringify({
-          vesselId: voyageVesselId || vessels[0]?.id,
+          vesselId: voyageVesselId,
           originPort,
           destinationPort,
           departureDate,
@@ -130,7 +144,7 @@ export function VesselOperatorView({ activeTab, onChangeTab }: VesselOperatorVie
         }),
       });
       await refresh();
-      setFeedback('Voyage scheduled cleanly. Open Voyage Planner to optimise cargo.');
+      setPlannerVoyageId(voyage.id);
       onChangeTab('planner');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to create voyage.');
@@ -451,6 +465,7 @@ export function VesselOperatorView({ activeTab, onChangeTab }: VesselOperatorVie
                 <select
                   id="voy-vessel"
                   value={voyageVesselId}
+                  required
                   onChange={(e) => {
                     const id = e.target.value;
                     setVoyageVesselId(id);
@@ -462,6 +477,7 @@ export function VesselOperatorView({ activeTab, onChangeTab }: VesselOperatorVie
                   }}
                   className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg bg-white"
                 >
+                  {vessels.length === 0 && <option value="">Register a vessel first</option>}
                   {vessels.map((v) => (
                     <option key={v.id} value={v.id}>
                       {v.vesselName} ({v.capacityTonnes} t)
@@ -598,7 +614,7 @@ export function VesselOperatorView({ activeTab, onChangeTab }: VesselOperatorVie
 
               <button
                 type="submit"
-                disabled={busy}
+                disabled={busy || !voyageVesselId}
                 className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 text-sm font-semibold text-white bg-[#0369A1] hover:bg-[#0B1F3A] rounded-lg transition-colors cursor-pointer"
               >
                 <CalendarPlus className="w-4 h-4" aria-hidden="true" />
@@ -629,7 +645,10 @@ export function VesselOperatorView({ activeTab, onChangeTab }: VesselOperatorVie
                   </div>
                   <button
                     type="button"
-                    onClick={() => onChangeTab('planner')}
+                    onClick={() => {
+                      setPlannerVoyageId(v.id);
+                      onChangeTab('planner');
+                    }}
                     className="px-3.5 py-2 text-xs font-semibold text-[#0369A1] border border-[#0369A1] hover:bg-sky-50 rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     Open in Planner
@@ -756,7 +775,8 @@ export function VesselOperatorView({ activeTab, onChangeTab }: VesselOperatorVie
                             : b.status}
                       </td>
                       <td className="py-3 text-right">
-                        {(b.status === 'Requested' || b.status === 'Proposed') && (
+                        {b.status === 'Proposed' && <span className="text-xs font-semibold text-slate-600">Awaiting cargo owner</span>}
+                        {b.status === 'Requested' && (
                           <div className="inline-flex items-center justify-end gap-2">
                             <button
                               type="button"

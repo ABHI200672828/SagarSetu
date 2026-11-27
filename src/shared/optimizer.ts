@@ -39,6 +39,11 @@ export function validateVoyageSchedule(
   if (candidate.originPort === candidate.destinationPort) {
     return { valid: false, error: 'Origin and destination ports must be different.' };
   }
+  const dates = [candidate.departureDate, candidate.arrivalDate, candidate.returnDepartureDate, candidate.returnArrivalDate];
+  if (!dates.every((date) => /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+    Number.isFinite(Date.parse(date)) && new Date(date).toISOString().slice(0, 10) === date)) {
+    return { valid: false, error: 'Enter valid dates for both legs of the voyage.' };
+  }
   if (candidate.departureDate > candidate.arrivalDate) {
     return { valid: false, error: 'Outbound arrival date must be on or after departure date.' };
   }
@@ -54,7 +59,7 @@ export function validateVoyageSchedule(
       error: 'Return arrival date must be on or after return departure date.',
     };
   }
-  if (candidate.availableCapacityTonnes <= 0 || candidate.availableVolumeM3 <= 0) {
+  if (![candidate.availableCapacityTonnes, candidate.availableVolumeM3].every((value) => Number.isFinite(value) && value > 0)) {
     return { valid: false, error: 'Available capacity must be greater than zero.' };
   }
   if (candidate.availableCapacityTonnes > vessel.capacityTonnes) {
@@ -99,7 +104,8 @@ export function evaluateCargoEligibility(
   voyage: Voyage,
   vessel: Vessel,
   portsByName: Map<string, Port>,
-  leg: BookingLeg
+  leg: BookingLeg,
+  stage: 'allocation' | 'confirmation' = 'allocation'
 ): { eligible: boolean; reasons: string[] } {
   const reasons: string[] = [];
   const legOrigin = leg === 'outbound' ? voyage.originPort : voyage.destinationPort;
@@ -107,7 +113,7 @@ export function evaluateCargoEligibility(
   const legDeparture = leg === 'outbound' ? voyage.departureDate : voyage.returnDepartureDate;
   const legArrival = leg === 'outbound' ? voyage.arrivalDate : voyage.returnArrivalDate;
 
-  if (cargo.status !== 'Registered') {
+  if (stage === 'allocation' && cargo.status !== 'Registered') {
     reasons.push(`Cargo status is "${cargo.status}" (only Registered cargo can be newly allocated)`);
   }
 
@@ -328,6 +334,9 @@ export function optimizeVoyageLeg(
 
   const eligibleCargo: Cargo[] = [];
   const rejectedCargo: RejectedCargoItem[] = [];
+  const previouslyDeclined = new Set(existingBookings
+    .filter((booking) => booking.voyageId === voyage.id && booking.status === 'Rejected')
+    .map((booking) => booking.cargoId));
 
   for (const cargo of allCargo) {
     // Only inspect cargo relevant to this leg's route, or show non-matching cargo
@@ -345,6 +354,10 @@ export function optimizeVoyageLeg(
     }
 
     const check = evaluateCargoEligibility(cargo, voyage, vessel, portsByName, leg);
+    if (previouslyDeclined.has(cargo.id)) {
+      check.eligible = false;
+      check.reasons.push('This shipment was previously declined for this voyage.');
+    }
     if (check.eligible && isRouteMatch) {
       eligibleCargo.push(cargo);
     } else {

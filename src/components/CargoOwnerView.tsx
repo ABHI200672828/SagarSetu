@@ -184,6 +184,10 @@ export function CargoOwnerView({ activeTab, onChangeTab }: CargoOwnerViewProps) 
 
     const baseCheck = evaluateCargoEligibility(selectedCargo, row.voyage, vessel, portsByName, row.leg);
     const reasons = [...baseCheck.reasons];
+    if (myBookings.some((booking) => booking.cargoId === selectedCargo.id &&
+      booking.voyageId === row.voyage.id && booking.status === 'Rejected')) {
+      reasons.push('This shipment was previously declined for this voyage.');
+    }
 
     if (selectedCargo.weightTonnes > row.remainingTonnes + 1e-9) {
       reasons.push(
@@ -822,7 +826,7 @@ export function CargoOwnerView({ activeTab, onChangeTab }: CargoOwnerViewProps) 
                           <div className="p-5 bg-slate-50 border border-slate-200 rounded-xl space-y-4">
                             <img
                               src={uploadedQr}
-                              alt="Vessel operator?s uploaded UPI payment QR code"
+                              alt="UPI payment QR code uploaded by the vessel operator"
                               className="w-52 h-52 max-w-full object-contain bg-white rounded-lg border border-slate-200"
                             />
                             <p className="text-sm text-slate-700">

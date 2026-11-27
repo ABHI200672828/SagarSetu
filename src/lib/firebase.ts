@@ -1,11 +1,17 @@
-import { initializeApp } from 'firebase/app';
+import { initializeApp, type FirebaseOptions } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
-import firebaseConfig from '../../firebase-applet-config.json';
 
-const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
-export const auth = getAuth(app);
+const [firebaseConfig] = Object.values(import.meta.glob<FirebaseOptions & { firestoreDatabaseId?: string }>(
+  '../../firebase-applet-config.json',
+  { eager: true, import: 'default' }
+));
+const app = firebaseConfig?.apiKey && firebaseConfig.projectId && firebaseConfig.projectId !== 'remixed-project-id'
+  ? initializeApp(firebaseConfig)
+  : null;
+export const db = app ? getFirestore(app, firebaseConfig.firestoreDatabaseId ?? '(default)') : null;
+export const auth = app ? getAuth(app) : null;
+export const googleSignInAvailable = Boolean(auth);
 
 export enum OperationType {
   CREATE = 'create',
@@ -41,13 +47,13 @@ export function handleFirestoreError(
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
-      userId: auth.currentUser?.uid,
-      email: auth.currentUser?.email,
-      emailVerified: auth.currentUser?.emailVerified,
-      isAnonymous: auth.currentUser?.isAnonymous,
-      tenantId: auth.currentUser?.tenantId,
+      userId: auth?.currentUser?.uid,
+      email: auth?.currentUser?.email,
+      emailVerified: auth?.currentUser?.emailVerified,
+      isAnonymous: auth?.currentUser?.isAnonymous,
+      tenantId: auth?.currentUser?.tenantId,
       providerInfo:
-        auth.currentUser?.providerData?.map((provider) => ({
+        auth?.currentUser?.providerData?.map((provider) => ({
           providerId: provider.providerId,
           email: provider.email,
         })) || [],
@@ -60,6 +66,7 @@ export function handleFirestoreError(
 }
 
 export async function testConnection(): Promise<void> {
+  if (!db) return;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
@@ -69,9 +76,8 @@ export async function testConnection(): Promise<void> {
   }
 }
 
-void testConnection();
-
 export async function signInWithGooglePopup(): Promise<string> {
+  if (!auth) throw new Error('Google sign-in is not configured.');
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
   const cred = await signInWithPopup(auth, provider);
@@ -79,6 +85,7 @@ export async function signInWithGooglePopup(): Promise<string> {
 }
 
 export async function signOutFirebase(): Promise<void> {
+  if (!auth) return;
   try {
     await signOut(auth);
   } catch {

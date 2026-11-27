@@ -4,10 +4,6 @@ export function setAuthToken(token: string | null): void {
   inMemoryToken = token;
 }
 
-export function getAuthToken(): string | null {
-  return inMemoryToken;
-}
-
 export async function apiRequest<T>(
   path: string,
   options: RequestInit = {}
