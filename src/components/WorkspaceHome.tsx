@@ -5,8 +5,11 @@ import {
 } from 'lucide-react';
 import harborImage from '../assets/images/port_terminal_operations_1795769660738.jpg';
 import { useAuth } from '../context/AuthContext';
+import { useEffect, useState } from 'react';
 import { useNetworkData } from '../context/NetworkDataContext';
+import { SHOW_COASTAL_CONSIGNMENTS } from '../shared/coastal';
 import type { Booking, UserProfile, Voyage } from '../shared/types';
+import { formatSailingLeg } from '../shared/voyageSchedule';
 
 type Icon = ComponentType<{ className?: string }>;
 interface Action {
@@ -38,19 +41,29 @@ interface HomeContent {
 }
 
 const formatter = new Intl.NumberFormat('en-IN');
-const shipmentDate = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
-const today = new Intl.DateTimeFormat('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' });
+const today = new Intl.DateTimeFormat('en-IN', {
+  weekday: 'long', day: 'numeric', month: 'long',
+  hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Kolkata',
+});
 
-function formatDeparture(date: string) {
-  const value = new Date(date);
-  return Number.isNaN(value.getTime()) ? date : shipmentDate.format(value);
+function OperationsClock() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 5_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return <time dateTime={now.toISOString()}>{today.format(now)} IST</time>;
 }
 
-function bookingRows(bookings: Booking[]): BoardRow[] {
+function bookingRows(bookings: Booking[], voyages: Voyage[]): BoardRow[] {
   return bookings.slice(0, 5).map((booking) => ({
     id: booking.id,
     name: booking.cargoName ?? booking.id,
-    detail: [booking.vesselName, `${formatter.format(booking.weightTonnes)} t`].filter(Boolean).join(' · '),
+    detail: [
+      booking.vesselName,
+      `${formatter.format(booking.weightTonnes)} t`,
+      formatSailingLeg(voyages.find((voyage) => voyage.id === booking.voyageId), booking.leg),
+    ].filter(Boolean).join(' · '),
     origin: booking.originPort,
     destination: booking.destinationPort,
     status: booking.status,
@@ -64,7 +77,7 @@ function voyageRows(voyages: Voyage[]): BoardRow[] {
     .map((voyage) => ({
       id: voyage.id,
       name: voyage.vesselName,
-      detail: formatDeparture(voyage.departureDate),
+      detail: formatSailingLeg(voyage, 'outbound') ?? '',
       origin: voyage.originPort,
       destination: voyage.destinationPort,
       status: voyage.status,
@@ -90,7 +103,7 @@ function getHomeContent(user: UserProfile, data: ReturnType<typeof useNetworkDat
           { value: activeShipments(mine), label: 'Active bookings', icon: Ship },
           { value: mine.filter((item) => item.status === 'Delivered').length, label: 'Delivered', icon: FileCheck2 },
         ],
-        board: { title: 'Recent shipments', label: 'Shipment', tab: 'overview', rows: bookingRows(mine), empty: 'No bookings yet. Browse sailings to find a route for your cargo.' },
+        board: { title: 'Recent shipments', label: 'Shipment', tab: 'overview', rows: bookingRows(mine, voyages), empty: 'No bookings yet. Browse sailings to find a route for your cargo.' },
         actions: [
           { title: 'Find a sailing', description: 'Check routes and apply for space.', tab: 'voyages', icon: Compass },
           { title: 'Bookings and payments', description: 'Review offers and submit UPI references.', tab: 'overview', icon: QrCode },
@@ -189,7 +202,7 @@ export function WorkspaceHome({ onSelectTab }: { onSelectTab: (tab: string) => v
           <p className="mt-1 text-sm text-slate-600">{user.organization}</p>
         </div>
         <p className="flex items-center gap-2 text-sm font-semibold text-slate-600">
-          <CalendarDays className="size-4 text-tide" aria-hidden="true" /> {today.format(new Date())}
+          <CalendarDays className="size-4 text-tide" aria-hidden="true" /> <OperationsClock />
         </p>
       </div>
 
@@ -263,7 +276,7 @@ export function WorkspaceHome({ onSelectTab }: { onSelectTab: (tab: string) => v
         <section className="workspace-panel min-w-0 rounded-2xl p-4 sm:p-5" aria-labelledby="actions-title">
           <h2 id="actions-title" className="text-lg font-extrabold tracking-tight">Quick actions</h2>
           <ul className="mt-3 grid gap-2.5 sm:grid-cols-3 xl:grid-cols-1">
-            {content.actions.map(({ title, description, tab, icon: ActionIcon }) => (
+            {content.actions.filter(({ tab }) => SHOW_COASTAL_CONSIGNMENTS || tab !== 'coastal').map(({ title, description, tab, icon: ActionIcon }) => (
               <li key={title} className="min-w-0">
                 <button type="button" onClick={() => onSelectTab(tab)} className="flex h-full w-full cursor-pointer items-start gap-2.5 rounded-xl border border-harbor/10 px-3 py-3 text-left hover:border-tide/30 hover:bg-sail">
                   <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-tide/9 text-tide"><ActionIcon className="size-4" aria-hidden="true" /></span>

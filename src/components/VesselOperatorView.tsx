@@ -3,6 +3,7 @@ import { CalendarPlus, CheckCircle2, QrCode, Ship, Trash2, Upload, XCircle } fro
 import { apiRequest } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { useNetworkData } from '../context/NetworkDataContext';
+import { SHOW_COASTAL_CONSIGNMENTS } from '../shared/coastal';
 import {
   formatInr,
   isSafeRasterQrDataUrl,
@@ -10,6 +11,8 @@ import {
 } from '../shared/payments';
 import { COMMODITY_TYPES, HANDLING_CAPABILITIES, type Voyage } from '../shared/types';
 import { VoyagePlannerView } from './VoyagePlannerView';
+import { VesselGpsSharing } from './VesselGpsSharing';
+import { formatSailingLeg, formatVoyageSchedule } from '../shared/voyageSchedule';
 
 interface VesselOperatorViewProps {
   activeTab: string;
@@ -47,10 +50,10 @@ export function VesselOperatorView({ activeTab, onChangeTab }: VesselOperatorVie
   const [plannerVoyageId, setPlannerVoyageId] = useState('');
   const [originPort, setOriginPort] = useState('New Mangalore Port');
   const [destinationPort, setDestinationPort] = useState('Cochin Port');
-  const [departureDate, setDepartureDate] = useState('2026-12-10');
-  const [arrivalDate, setArrivalDate] = useState('2026-12-12');
-  const [returnDepartureDate, setReturnDepartureDate] = useState('2026-12-13');
-  const [returnArrivalDate, setReturnArrivalDate] = useState('2026-12-15');
+  const [departureDate, setDepartureDate] = useState('');
+  const [arrivalDate, setArrivalDate] = useState('');
+  const [returnDepartureDate, setReturnDepartureDate] = useState('');
+  const [returnArrivalDate, setReturnArrivalDate] = useState('');
   const [availTonnes, setAvailTonnes] = useState('300');
   const [availVolume, setAvailVolume] = useState('900');
   const [bookingVoyageFilter, setBookingVoyageFilter] = useState<string>('all');
@@ -523,14 +526,15 @@ export function VesselOperatorView({ activeTab, onChangeTab }: VesselOperatorVie
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <p className="text-xs text-slate-600">Enter the schedule in Indian Standard Time (IST).</p>
+              <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <label htmlFor="voy-dep" className="block text-sm font-medium text-slate-700 mb-1">
-                    Departure Date
+                    Departure date and time
                   </label>
                   <input
                     id="voy-dep"
-                    type="date"
+                    type="datetime-local"
                     required
                     value={departureDate}
                     onChange={(e) => setDepartureDate(e.target.value)}
@@ -539,11 +543,11 @@ export function VesselOperatorView({ activeTab, onChangeTab }: VesselOperatorVie
                 </div>
                 <div>
                   <label htmlFor="voy-arr" className="block text-sm font-medium text-slate-700 mb-1">
-                    Arrival Date
+                    Arrival date and time
                   </label>
                   <input
                     id="voy-arr"
-                    type="date"
+                    type="datetime-local"
                     required
                     value={arrivalDate}
                     onChange={(e) => setArrivalDate(e.target.value)}
@@ -552,14 +556,14 @@ export function VesselOperatorView({ activeTab, onChangeTab }: VesselOperatorVie
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <label htmlFor="voy-ret-dep" className="block text-sm font-medium text-slate-700 mb-1">
-                    Return Departure
+                    Return departure date and time
                   </label>
                   <input
                     id="voy-ret-dep"
-                    type="date"
+                    type="datetime-local"
                     required
                     value={returnDepartureDate}
                     onChange={(e) => setReturnDepartureDate(e.target.value)}
@@ -568,11 +572,11 @@ export function VesselOperatorView({ activeTab, onChangeTab }: VesselOperatorVie
                 </div>
                 <div>
                   <label htmlFor="voy-ret-arr" className="block text-sm font-medium text-slate-700 mb-1">
-                    Return Arrival
+                    Return arrival date and time
                   </label>
                   <input
                     id="voy-ret-arr"
-                    type="date"
+                    type="datetime-local"
                     required
                     value={returnArrivalDate}
                     onChange={(e) => setReturnArrivalDate(e.target.value)}
@@ -627,6 +631,7 @@ export function VesselOperatorView({ activeTab, onChangeTab }: VesselOperatorVie
             <h2 className="font-display text-lg font-bold text-slate-900">
               Scheduled Voyages ({voyages.length})
             </h2>
+            <VesselGpsSharing voyages={voyages} />
             <div className="divide-y divide-slate-100">
               {voyages.map((v) => (
                 <div key={v.id} className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -635,8 +640,8 @@ export function VesselOperatorView({ activeTab, onChangeTab }: VesselOperatorVie
                       {v.vesselName} · {v.originPort} → {v.destinationPort}
                     </p>
                     <p className="text-xs font-mono text-slate-600 tabular-nums">
-                      Outbound: {v.departureDate}–{v.arrivalDate} · Return: {v.returnDepartureDate}–
-                      {v.returnArrivalDate}
+                      Outbound: {formatVoyageSchedule(v.departureDate)} to {formatVoyageSchedule(v.arrivalDate)}
+                      {' · '}Return: {formatVoyageSchedule(v.returnDepartureDate)} to {formatVoyageSchedule(v.returnArrivalDate)}
                     </p>
                     <p className="text-xs font-mono text-slate-700 tabular-nums">
                       Booked Outbound: {v.allocatedTonnes}/{v.availableCapacityTonnes} t · Return:{' '}
@@ -697,7 +702,7 @@ export function VesselOperatorView({ activeTab, onChangeTab }: VesselOperatorVie
                   <option value="all">All Voyages ({bookings.length} bookings)</option>
                   {voyages.map((v) => (
                     <option key={v.id} value={v.id}>
-                      {v.vesselName} · {v.originPort} → {v.destinationPort} ({v.departureDate})
+                      {v.vesselName} · {v.originPort} → {v.destinationPort} ({formatVoyageSchedule(v.departureDate)})
                     </option>
                   ))}
                 </select>
@@ -737,7 +742,12 @@ export function VesselOperatorView({ activeTab, onChangeTab }: VesselOperatorVie
                 <tbody className="divide-y divide-slate-100">
                   {filteredBookings.map((b) => (
                     <tr key={b.id} className="hover:bg-slate-50">
-                      <td className="py-3 pr-4 font-medium text-slate-900">{b.vesselName}</td>
+                      <td className="py-3 pr-4 font-medium text-slate-900">
+                        {b.vesselName}
+                        <span className="block text-xs font-normal text-slate-600">
+                          {formatSailingLeg(voyages.find((voyage) => voyage.id === b.voyageId), b.leg)}
+                        </span>
+                      </td>
                       <td className="py-3 pr-4 text-slate-700">
                         <span className="font-medium text-slate-900">{b.cargoName}</span>
                         <span className="block text-xs text-slate-500">
@@ -798,7 +808,7 @@ export function VesselOperatorView({ activeTab, onChangeTab }: VesselOperatorVie
                             </button>
                           </div>
                         )}
-                        {b.coastalRequired && ['Confirmed', 'Loading', 'Loaded', 'In Transit'].includes(b.status) && (
+                        {SHOW_COASTAL_CONSIGNMENTS && b.coastalRequired && ['Confirmed', 'Loading', 'Loaded', 'In Transit'].includes(b.status) && (
                           <button
                             type="button"
                             onClick={() => onChangeTab('coastal')}

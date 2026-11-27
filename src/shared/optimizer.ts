@@ -9,6 +9,7 @@ import type {
   Voyage,
   VoyageOptimizationResult,
 } from './types';
+import { formatVoyageSchedule } from './voyageSchedule';
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
@@ -40,23 +41,26 @@ export function validateVoyageSchedule(
     return { valid: false, error: 'Origin and destination ports must be different.' };
   }
   const dates = [candidate.departureDate, candidate.arrivalDate, candidate.returnDepartureDate, candidate.returnArrivalDate];
-  if (!dates.every((date) => /^\d{4}-\d{2}-\d{2}$/.test(date) &&
-    Number.isFinite(Date.parse(date)) && new Date(date).toISOString().slice(0, 10) === date)) {
-    return { valid: false, error: 'Enter valid dates for both legs of the voyage.' };
+  if (!dates.every((schedule) => {
+    if (!/^\d{4}-\d{2}-\d{2}(?:T(?:[01]\d|2[0-3]):[0-5]\d)?$/.test(schedule)) return false;
+    const date = schedule.slice(0, 10);
+    return Number.isFinite(Date.parse(date)) && new Date(date).toISOString().slice(0, 10) === date;
+  })) {
+    return { valid: false, error: 'Enter valid dates and times for both legs of the voyage.' };
   }
   if (candidate.departureDate > candidate.arrivalDate) {
-    return { valid: false, error: 'Outbound arrival date must be on or after departure date.' };
+    return { valid: false, error: 'Outbound arrival cannot be earlier than departure.' };
   }
   if (candidate.returnDepartureDate < candidate.arrivalDate) {
     return {
       valid: false,
-      error: 'Return departure date cannot be earlier than outbound arrival date.',
+      error: 'Return departure cannot be earlier than outbound arrival.',
     };
   }
   if (candidate.returnDepartureDate > candidate.returnArrivalDate) {
     return {
       valid: false,
-      error: 'Return arrival date must be on or after return departure date.',
+      error: 'Return arrival cannot be earlier than return departure.',
     };
   }
   if (![candidate.availableCapacityTonnes, candidate.availableVolumeM3].every((value) => Number.isFinite(value) && value > 0)) {
@@ -82,7 +86,7 @@ export function validateVoyageSchedule(
     if (v.vesselId !== candidate.vesselId) continue;
     if (v.status === 'Cancelled' || v.status === 'Completed') continue;
     const overlap =
-      candidate.departureDate <= v.returnArrivalDate &&
+      candidate.departureDate <= (v.returnArrivalDate.length === 10 ? v.returnArrivalDate + 'T23:59' : v.returnArrivalDate) &&
       candidate.returnArrivalDate >= v.departureDate;
     if (overlap) {
       return {
@@ -143,15 +147,19 @@ export function evaluateCargoEligibility(
     reasons.push(`Requires refrigerated hold (${cargo.temperatureReq}), vessel is ambient-only`);
   }
 
-  if (cargo.readyDate > legDeparture) {
+  // A date-only sailing has no recorded time to compare against.
+  if (legDeparture.length === 10 ? cargo.readyDate.slice(0, 10) > legDeparture : cargo.readyDate > legDeparture) {
     reasons.push(
-      `Cargo ready date (${cargo.readyDate}) is after voyage departure (${legDeparture})`
+      `Cargo ready time (${formatVoyageSchedule(cargo.readyDate)}) is after voyage departure (${formatVoyageSchedule(legDeparture)})`
     );
   }
 
-  if (legArrival > cargo.deliveryDeadline) {
+  const missesDeadline = cargo.deliveryDeadline.length === 10 || legArrival.length === 10
+    ? legArrival.slice(0, 10) > cargo.deliveryDeadline.slice(0, 10)
+    : legArrival > cargo.deliveryDeadline;
+  if (missesDeadline) {
     reasons.push(
-      `Voyage arrival (${legArrival}) misses cargo deadline (${cargo.deliveryDeadline})`
+      `Voyage arrival (${formatVoyageSchedule(legArrival)}) misses cargo deadline (${formatVoyageSchedule(cargo.deliveryDeadline)})`
     );
   }
 

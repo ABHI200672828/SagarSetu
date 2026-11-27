@@ -19,10 +19,6 @@
     background: #09262c;
   }
 
-  .workspace-rail[open] {
-    display: flex;
-  }
-
   .workspace-nav-item {
     color: #cfdfdb;
     transition: background-color 150ms ease, color 150ms ease;

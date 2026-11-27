@@ -4,6 +4,7 @@ import { apiRequest } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { useNetworkData } from '../context/NetworkDataContext';
 import type { VoyageOptimizationResult } from '../shared/types';
+import { formatVoyageSchedule } from '../shared/voyageSchedule';
 import { CapacityVisualizer, RoundTripUtilizationChart } from './CapacityVisualizer';
 
 export function VoyagePlannerView({ initialVoyageId = '' }: { initialVoyageId?: string }) {
@@ -185,7 +186,7 @@ export function VoyagePlannerView({ initialVoyageId = '' }: { initialVoyageId?: 
             >
               {voyages.map((voyage) => (
                 <option key={voyage.id} value={voyage.id}>
-                  {voyage.vesselName} ? {voyage.originPort} ? {voyage.destinationPort} ({voyage.departureDate})
+                  {voyage.vesselName} · {voyage.originPort} → {voyage.destinationPort} ({formatVoyageSchedule(voyage.departureDate)})
                 </option>
               ))}
             </select>
@@ -234,11 +235,11 @@ export function VoyagePlannerView({ initialVoyageId = '' }: { initialVoyageId?: 
               </div>
               <div>
                 <dt className="text-slate-600">Outbound window</dt>
-                <dd className="mt-1 font-bold text-harbor tabular-nums">{selectedVoyage.departureDate} to {selectedVoyage.arrivalDate}</dd>
+                <dd className="mt-1 font-bold text-harbor tabular-nums">{formatVoyageSchedule(selectedVoyage.departureDate)} to {formatVoyageSchedule(selectedVoyage.arrivalDate)}</dd>
               </div>
               <div>
                 <dt className="text-slate-600">Return window</dt>
-                <dd className="mt-1 font-bold text-harbor tabular-nums">{selectedVoyage.returnDepartureDate} to {selectedVoyage.returnArrivalDate}</dd>
+                <dd className="mt-1 font-bold text-harbor tabular-nums">{formatVoyageSchedule(selectedVoyage.returnDepartureDate)} to {formatVoyageSchedule(selectedVoyage.returnArrivalDate)}</dd>
               </div>
             </dl>
           </div>
@@ -317,7 +318,7 @@ export function VoyagePlannerView({ initialVoyageId = '' }: { initialVoyageId?: 
                           {b.weightTonnes} t · {b.volumeM3} m³
                         </td>
                         <td className="py-3 pr-4 font-mono text-xs text-slate-600 tabular-nums">
-                          {b.deliveryDeadline}
+                          {formatVoyageSchedule(b.deliveryDeadline)}
                         </td>
                         <td className="py-3 pr-4 font-semibold text-[#0369A1]">
                           {b.status === 'Confirmed'
@@ -496,7 +497,7 @@ export function VoyagePlannerView({ initialVoyageId = '' }: { initialVoyageId?: 
                           {b.originPort} → {b.destinationPort}
                         </td>
                         <td className="py-3 pr-4 font-mono text-slate-600 tabular-nums">
-                          {b.deliveryDeadline}
+                          {formatVoyageSchedule(b.deliveryDeadline)}
                         </td>
                         <td className="py-3 pr-4 font-semibold text-[#0369A1]">
                           {b.status === 'Confirmed'
@@ -541,7 +542,7 @@ export function VoyagePlannerView({ initialVoyageId = '' }: { initialVoyageId?: 
                         {c.originPort} → {c.destinationPort}
                       </td>
                       <td className="py-3 pr-4 font-mono text-slate-600 tabular-nums">
-                        {c.deliveryDeadline}
+                        {formatVoyageSchedule(c.deliveryDeadline)}
                       </td>
                       <td className="py-3 pr-4 font-medium text-teal-700">Recommended</td>
                       <td className="py-3 text-right text-xs text-slate-500">Ready to book</td>
@@ -616,8 +617,8 @@ export function VoyagePlannerView({ initialVoyageId = '' }: { initialVoyageId?: 
                       {optimization.returnLeg.destinationPort})
                     </h3>
                     <p className="text-xs text-slate-500">
-                      Matched automatically for return window {selectedVoyage.returnDepartureDate}{' '}
-                      to {selectedVoyage.returnArrivalDate}.
+                      Matched automatically for return window {formatVoyageSchedule(selectedVoyage.returnDepartureDate)}{' '}
+                      to {formatVoyageSchedule(selectedVoyage.returnArrivalDate)}.
                     </p>
                   </div>
                   {canApprove && optimization.returnLeg.recommendedCargo.length > 0 && (
@@ -662,7 +663,7 @@ export function VoyagePlannerView({ initialVoyageId = '' }: { initialVoyageId?: 
                               {b.weightTonnes} t
                             </td>
                             <td className="py-2.5 pr-4 font-mono text-slate-600 tabular-nums">
-                              {b.deliveryDeadline}
+                              {formatVoyageSchedule(b.deliveryDeadline)}
                             </td>
                             <td className="py-2.5 pr-4 font-semibold text-[#0369A1]">
                               {b.status === 'Confirmed'
@@ -705,7 +706,7 @@ export function VoyagePlannerView({ initialVoyageId = '' }: { initialVoyageId?: 
                             {c.weightTonnes} t
                           </td>
                           <td className="py-2.5 pr-4 font-mono text-slate-600 tabular-nums">
-                            {c.deliveryDeadline}
+                            {formatVoyageSchedule(c.deliveryDeadline)}
                           </td>
                           <td className="py-2.5 pr-4 font-medium text-teal-700">Recommended</td>
                           <td className="py-2.5 text-right text-xs text-slate-500">Ready to book</td>

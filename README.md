@@ -28,6 +28,12 @@ npm run dev
 
 Open `http://localhost:3000`.
 
+### Phone GPS pilot
+
+Open an HTTPS deployment of Sagar Setu in the onboard phone’s browser. A plain HTTP LAN address will not allow browser geolocation. Sign in as the vessel operator, open **Scheduled Voyages**, select the voyage and leg under **Share phone GPS**, and allow location access. Keep the page open and the phone connected while sharing.
+
+On a cargo-owner account with a confirmed booking on that leg, open **Bookings & payments → Track vessel location**. The tracker shows the phone’s last reported position and recent trail. It marks a report as old after one minute without a fresh position and keeps the saved arrival schedule separate.
+
 For a production-style run, use `npm run build` followed by `npm start`. Seeded accounts and the demo sign-in endpoint are disabled by default in this mode. Set `ENABLE_DEMO_ACCOUNTS=true` only for an isolated demonstration instance. Configure `ADMIN_EMAIL` to bootstrap a new administrator through verified Firebase sign-in. Assign port staff their authorised ports before they edit readiness or record milestones.
 
 ### 2. Run Automated Tests

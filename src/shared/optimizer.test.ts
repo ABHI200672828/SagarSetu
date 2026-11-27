@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { optimizeRoundTripVoyage, validateVoyageSchedule } from './optimizer';
+import { evaluateCargoEligibility, optimizeRoundTripVoyage, validateVoyageSchedule } from './optimizer';
+import { isScheduleDateTime } from './voyageSchedule';
 import type { Cargo, Port, Vessel, Voyage } from './types';
 
 const mangaluruPort: Port = {
@@ -89,6 +90,25 @@ function makeCargo(overrides: Partial<Cargo>): Cargo {
     ...overrides,
   };
 }
+
+test('Cargo readiness and deadlines use sailing times when available', () => {
+  const voyage = { ...demoVoyage, departureDate: '2026-12-01T09:00', arrivalDate: '2026-12-03T18:00' };
+  const ports = new Map([mangaluruPort, cochinPort].map((port) => [port.name, port]));
+  const eligible = (cargo: Partial<Cargo>) =>
+    evaluateCargoEligibility(makeCargo(cargo), voyage, mvCoastalExpress, ports, 'outbound').eligible;
+
+  assert.equal(eligible({ readyDate: '2026-12-01T09:00', deliveryDeadline: '2026-12-03T18:00' }), true);
+  assert.equal(eligible({ readyDate: '2026-12-01T09:01' }), false);
+  assert.equal(eligible({ deliveryDeadline: '2026-12-03T17:59' }), false);
+  assert.equal(eligible({ readyDate: '2026-12-01', deliveryDeadline: '2026-12-03' }), true);
+});
+
+test('Schedule inputs require a real calendar date and a minute-precision time', () => {
+  assert.equal(isScheduleDateTime('2028-02-29T00:00'), true);
+  for (const invalid of ['2026-12-01', '2026-02-29T12:00', '2026-12-01T24:00', '2026-12-01T09:60']) {
+    assert.equal(isScheduleDateTime(invalid), false);
+  }
+});
 
 test('SANKALP demonstration scenario calculates 86.67% outbound, 60% return, and 73.33% round-trip', () => {
   const cargoList: Cargo[] = [

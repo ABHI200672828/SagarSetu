@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Anchor, CheckCircle2, Info, Save } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 import { useNetworkData } from '../context/NetworkDataContext';
+import { SHOW_COASTAL_CONSIGNMENTS } from '../shared/coastal';
+import { formatSailingLeg, formatVoyageSchedule } from '../shared/voyageSchedule';
 import { COMMODITY_TYPES, HANDLING_CAPABILITIES, type Port } from '../shared/types';
 
 interface PortOperatorViewProps {
@@ -296,10 +298,10 @@ export function PortOperatorView({ activeTab }: PortOperatorViewProps) {
                       {v.originPort} → {v.destinationPort}
                     </td>
                     <td className="py-3 pr-4 font-mono text-xs text-slate-600 tabular-nums">
-                      {v.departureDate} → {v.arrivalDate}
+                      {formatVoyageSchedule(v.departureDate)} → {formatVoyageSchedule(v.arrivalDate)}
                     </td>
                     <td className="py-3 pr-4 font-mono text-xs text-slate-600 tabular-nums">
-                      {v.returnDepartureDate} → {v.returnArrivalDate}
+                      {formatVoyageSchedule(v.returnDepartureDate)} → {formatVoyageSchedule(v.returnArrivalDate)}
                     </td>
                     <td className="py-3 pr-4 font-mono text-right tabular-nums">
                       {v.allocatedTonnes} t out · {v.returnAllocatedTonnes} t ret
@@ -335,7 +337,12 @@ export function PortOperatorView({ activeTab }: PortOperatorViewProps) {
                   .filter((b) => b.status !== 'Proposed' && b.status !== 'Rejected')
                   .map((b) => (
                     <tr key={b.id}>
-                      <td className="py-3 pr-4 font-semibold text-slate-900">{b.vesselName}</td>
+                      <td className="py-3 pr-4 font-semibold text-slate-900">
+                        {b.vesselName}
+                        <span className="block text-xs font-normal text-slate-600">
+                          {formatSailingLeg(voyages.find((voyage) => voyage.id === b.voyageId), b.leg)}
+                        </span>
+                      </td>
                       <td className="py-3 pr-4">
                         <span className="font-medium text-slate-900">{b.cargoName}</span>
                         <span className="block text-xs text-slate-500">{b.ownerName}</span>
@@ -351,7 +358,7 @@ export function PortOperatorView({ activeTab }: PortOperatorViewProps) {
                       </td>
                       <td className="py-3">
                         <div className="flex flex-wrap gap-1.5">
-                          {b.coastalRequired && b.status !== 'Delivered' && (
+                          {SHOW_COASTAL_CONSIGNMENTS && b.coastalRequired && b.status !== 'Delivered' && (
                             <span className="text-xs font-semibold text-sky-800">Record in Coastal Consignments</span>
                           )}
                           {!b.coastalRequired && b.originPort && assignedPortNames.has(b.originPort) && b.status === 'Confirmed' && (

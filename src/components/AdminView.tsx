@@ -3,6 +3,10 @@ import { apiRequest } from '../lib/api';
 import { useNetworkData } from '../context/NetworkDataContext';
 import type { AuditLog, UserProfile, UserRole } from '../shared/types';
 
+const auditDateTime = new Intl.DateTimeFormat('en-IN', {
+  dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Kolkata',
+});
+
 interface AdminViewProps {
   activeTab: string;
 }
@@ -143,7 +147,7 @@ export function AdminView({ activeTab }: AdminViewProps) {
                     </p>
                   </div>
                   <span className="font-mono text-xs text-slate-400 shrink-0">
-                    {log.createdAt.slice(0, 16).replace('T', ' ')}
+                    {auditDateTime.format(new Date(log.createdAt))} IST
                   </span>
                 </div>
               ))}

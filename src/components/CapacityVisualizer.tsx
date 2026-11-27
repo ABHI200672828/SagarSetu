@@ -1,4 +1,5 @@
 import React from 'react';
+import { formatVoyageSchedule } from '../shared/voyageSchedule';
 import type { Booking, Cargo, LegOptimizationResult } from '../shared/types';
 
 const SEGMENT_COLORS = [
@@ -76,8 +77,8 @@ export function CapacityVisualizer({
         <div>
           <h3 className="font-display text-lg font-bold text-slate-900">{title}</h3>
           <p className="text-sm text-slate-500">
-            {legResult.originPort} → {legResult.destinationPort} · {legResult.departureDate} to{' '}
-            {legResult.arrivalDate}
+            {legResult.originPort} → {legResult.destinationPort} · {formatVoyageSchedule(legResult.departureDate)} to{' '}
+            {formatVoyageSchedule(legResult.arrivalDate)}
           </p>
         </div>
         <div className="rounded-xl bg-sail px-3 py-2 text-right">

@@ -11,7 +11,10 @@ import {
 import { apiRequest } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { useNetworkData } from '../context/NetworkDataContext';
+import { VesselTrackingCard } from './VesselTrackingCard';
+import { SHOW_COASTAL_CONSIGNMENTS } from '../shared/coastal';
 import { evaluateCargoEligibility } from '../shared/optimizer';
+import { formatSailingLeg, formatVoyageSchedule } from '../shared/voyageSchedule';
 import {
   calculateFreightAmountInr,
   formatInr,
@@ -76,8 +79,8 @@ export function CargoOwnerView({ activeTab, onChangeTab }: CargoOwnerViewProps) 
   const [volumeM3, setVolumeM3] = useState('90');
   const [originPort, setOriginPort] = useState('New Mangalore Port');
   const [destinationPort, setDestinationPort] = useState('Cochin Port');
-  const [readyDate, setReadyDate] = useState('2026-11-29');
-  const [deliveryDeadline, setDeliveryDeadline] = useState('2026-12-08');
+  const [readyDate, setReadyDate] = useState('');
+  const [deliveryDeadline, setDeliveryDeadline] = useState('');
   const [temperatureReq, setTemperatureReq] = useState<'Ambient' | 'Chilled (2-8C)' | 'Frozen (-18C)'>('Ambient');
   const [isHazardous, setIsHazardous] = useState(false);
   const [specialHandling, setSpecialHandling] = useState('');
@@ -463,11 +466,11 @@ export function CargoOwnerView({ activeTab, onChangeTab }: CargoOwnerViewProps) 
 
             <div>
               <label htmlFor="cargo-ready" className="block text-sm font-medium text-slate-700 mb-1">
-                Ready Date
+                Ready date and time (IST)
               </label>
               <input
                 id="cargo-ready"
-                type="date"
+                type="datetime-local"
                 required
                 value={readyDate}
                 onChange={(e) => setReadyDate(e.target.value)}
@@ -477,11 +480,11 @@ export function CargoOwnerView({ activeTab, onChangeTab }: CargoOwnerViewProps) 
 
             <div>
               <label htmlFor="cargo-deadline" className="block text-sm font-medium text-slate-700 mb-1">
-                Delivery Deadline
+                Delivery deadline date and time (IST)
               </label>
               <input
                 id="cargo-deadline"
-                type="date"
+                type="datetime-local"
                 required
                 value={deliveryDeadline}
                 onChange={(e) => setDeliveryDeadline(e.target.value)}
@@ -641,6 +644,8 @@ export function CargoOwnerView({ activeTab, onChangeTab }: CargoOwnerViewProps) 
             ) : (
               <div className="divide-y divide-slate-100">
                 {myBookings.map((b) => {
+                  const bookedVoyage = voyages.find((voyage) => voyage.id === b.voyageId);
+                  const sailingTimes = formatSailingLeg(bookedVoyage, b.leg);
                   const statusLabel =
                     b.status === 'Delivered'
                       ? 'Reached Destination'
@@ -675,7 +680,7 @@ export function CargoOwnerView({ activeTab, onChangeTab }: CargoOwnerViewProps) 
                             {b.leg} leg on {b.vesselName})
                           </p>
                           <p className="text-xs text-slate-600">
-                            {b.originPort} → {b.destinationPort} · Deadline: {b.deliveryDeadline} ·
+                            {b.originPort} → {b.destinationPort} · Deadline: {formatVoyageSchedule(b.deliveryDeadline)} ·
                             Status:{' '}
                             <strong
                               className={
@@ -720,6 +725,7 @@ export function CargoOwnerView({ activeTab, onChangeTab }: CargoOwnerViewProps) 
                               </>
                             )}
                           </p>
+                          {sailingTimes && <p className="text-xs font-medium text-slate-700">{sailingTimes}</p>}
                           {b.status === 'Requested' && (
                             <p className="text-xs text-amber-800">
                               Application sent — waiting for {b.vesselName} operator to confirm.
@@ -739,7 +745,7 @@ export function CargoOwnerView({ activeTab, onChangeTab }: CargoOwnerViewProps) 
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2 shrink-0">
-                          {b.coastalRequired && canSettlePayment && (
+                          {SHOW_COASTAL_CONSIGNMENTS && b.coastalRequired && canSettlePayment && (
                             <button
                               type="button"
                               onClick={() => onChangeTab('coastal')}
@@ -820,6 +826,8 @@ export function CargoOwnerView({ activeTab, onChangeTab }: CargoOwnerViewProps) 
                           )}
                         </div>
                       </div>
+
+                      <VesselTrackingCard booking={b} voyage={bookedVoyage} />
 
                       {isPayOpen && canSettlePayment && b.paymentStatus !== 'Paid' && b.paymentStatus !== 'Submitted' &&
                         (isSafeRasterQrDataUrl(uploadedQr) ? (
@@ -913,7 +921,7 @@ export function CargoOwnerView({ activeTab, onChangeTab }: CargoOwnerViewProps) 
                         {c.originPort} → {c.destinationPort}
                       </td>
                       <td className="py-3 pr-4 font-mono text-xs text-slate-600 tabular-nums">
-                        {c.readyDate} / {c.deliveryDeadline}
+                        {formatVoyageSchedule(c.readyDate)} / {formatVoyageSchedule(c.deliveryDeadline)}
                       </td>
                       <td
                         className={`py-3 pr-4 font-medium ${
@@ -1093,7 +1101,7 @@ export function CargoOwnerView({ activeTab, onChangeTab }: CargoOwnerViewProps) 
                           {row.fromPort} → {row.toPort}
                         </td>
                         <td className="py-3 pr-4 font-mono text-xs text-slate-600 tabular-nums whitespace-nowrap">
-                          {row.departureDate} to {row.arrivalDate}
+                          {formatVoyageSchedule(row.departureDate)} to {formatVoyageSchedule(row.arrivalDate)}
                         </td>
                         <td className="py-3 pr-4 font-mono text-right tabular-nums text-teal-700 font-semibold whitespace-nowrap">
                           {row.remainingTonnes.toFixed(1)} t · {row.remainingVolumeM3.toFixed(0)} m³

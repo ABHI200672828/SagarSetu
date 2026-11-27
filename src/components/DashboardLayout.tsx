@@ -118,7 +118,7 @@ export function DashboardLayout({ navItems, activeTab, onSelectTab, pageTitle, c
             <p className="mt-1 truncate text-xs text-white/65">{user ? roleLabels[user.role] : 'Workspace'}</p>
           </div>
           {closeButton && (
-            <button type="button" onClick={() => mobileNav.current?.close()} aria-label="Close workspace navigation" autoFocus className="grid size-9 place-items-center rounded-lg text-white/75 hover:bg-white/10">
+            <button type="button" onClick={() => mobileNav.current?.close()} aria-label="Dismiss workspace menu" autoFocus className="grid size-9 place-items-center rounded-lg text-white/75 hover:bg-white/10">
               <X className="size-5" aria-hidden="true" />
             </button>
           )}
@@ -175,7 +175,7 @@ export function DashboardLayout({ navItems, activeTab, onSelectTab, pageTitle, c
       <aside className="workspace-rail sticky top-0 hidden h-dvh min-h-0 self-start lg:flex">{sidebar()}</aside>
       <dialog
         ref={mobileNav} aria-label="Workspace menu"
-        className="workspace-rail fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-72 max-w-[88vw] overflow-hidden border-0 p-0 open:flex backdrop:bg-slate-900/55 lg:hidden"
+        className="workspace-rail fixed inset-y-0 left-0 m-0 hidden h-dvh max-h-none w-72 max-w-[88vw] overflow-hidden border-0 p-0 open:flex backdrop:bg-slate-900/55 lg:open:hidden"
         onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close(); }}
       >
         {sidebar(true)}

@@ -1,5 +1,7 @@
 import type { Cargo } from './types';
 
+export const SHOW_COASTAL_CONSIGNMENTS = false;
+
 export function isCoastalPilotCargo(cargo: Pick<Cargo, 'isHazardous' | 'temperatureReq' | 'commodityType'>) {
   return !cargo.isHazardous && cargo.temperatureReq === 'Ambient' &&
     !['Chemicals', 'Frozen Seafood'].includes(cargo.commodityType);

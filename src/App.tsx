@@ -26,6 +26,7 @@ import { AdminView } from './components/AdminView';
 import { CoastalView } from './components/CoastalView';
 import { CoastalPortStaff } from './components/CoastalPortStaff';
 import { WorkspaceHome } from './components/WorkspaceHome';
+import { SHOW_COASTAL_CONSIGNMENTS } from './shared/coastal';
 import type { UserRole } from './shared/types';
 
 const homeItem: NavItem = { id: 'home', label: 'Overview', icon: LayoutDashboard };
@@ -73,7 +74,7 @@ function getNavForRole(role: UserRole): NavItem[] {
 function AppShell() {
   const { user, loading } = useAuth();
   const [hash, setHash] = useState(() => window.location.hash);
-  const claimParams = hash.startsWith('#claim?') ? new URLSearchParams(hash.slice(7)) : null;
+  const claimParams = SHOW_COASTAL_CONSIGNMENTS && hash.startsWith('#claim?') ? new URLSearchParams(hash.slice(7)) : null;
   const bookingId = claimParams?.get('booking') ?? '';
   const code = claimParams?.get('code') ?? '';
   const claimInvite = /^[\w-]{1,128}$/.test(bookingId) && /^[\w-]{24}$/.test(code) ? { bookingId, code } : null;
@@ -130,7 +131,7 @@ function AppShell() {
     return authMode ? <AuthPage key={authMode} mode={authMode} claimLink={Boolean(claimInvite)} switchHref={switchHref} /> : <LandingPage />;
   }
 
-  const navItems = getNavForRole(user.role);
+  const navItems = getNavForRole(user.role).filter((item) => SHOW_COASTAL_CONSIGNMENTS || item.id !== 'coastal');
   const current = navItems.find((item) => item.id === (claimInvite ? 'coastal' : activeTab)) ?? homeItem;
   const currentTab = current.id;
   const showRoleView = !['home', 'coastal', 'port-staff'].includes(currentTab);

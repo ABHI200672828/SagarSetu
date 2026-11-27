@@ -1,4 +1,4 @@
-import { initializeApp, type FirebaseOptions } from 'firebase/app';
+import { FirebaseError, initializeApp, type FirebaseOptions } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 
@@ -80,8 +80,17 @@ export async function signInWithGooglePopup(): Promise<string> {
   if (!auth) throw new Error('Google sign-in is not configured.');
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
-  const cred = await signInWithPopup(auth, provider);
-  return cred.user.getIdToken();
+  try {
+    const credential = await signInWithPopup(auth, provider);
+    return await credential.user.getIdToken();
+  } catch (error) {
+    if (error instanceof FirebaseError && error.code === 'auth/unauthorized-domain') {
+      throw new Error(
+        `Google sign-in is unavailable on ${window.location.hostname}. Ask a Firebase project admin to add this hostname under Authentication → Settings → Authorized domains.`
+      );
+    }
+    throw error;
+  }
 }
 
 export async function signOutFirebase(): Promise<void> {

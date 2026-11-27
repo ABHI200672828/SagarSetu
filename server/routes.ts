@@ -4,6 +4,8 @@ import type { Response } from 'express';
 import { createCoastalRouter } from './coastal';
 import { adminEmail, canUseAccount, demoAccountIds, demoAccountsEnabled } from './config';
 import { isCoastalPilotCargo } from '../src/shared/coastal';
+import { isScheduleDateTime } from '../src/shared/voyageSchedule';
+import { LOCATION_HISTORY_LIMIT, LOCATION_REPORT_INTERVAL_MS, parseLocationFix } from '../src/shared/vesselLocation';
 import {
   db,
   hashPassword,
@@ -513,8 +515,8 @@ export function createApiRouter(): express.Router {
       res.status(400).json({ error: 'Origin and destination ports must be different.' });
       return;
     }
-    if (typeof readyDate !== 'string' || typeof deliveryDeadline !== 'string' || !readyDate || !deliveryDeadline) {
-      res.status(400).json({ error: 'Ready date and delivery deadline are required.' });
+    if (!isScheduleDateTime(readyDate) || !isScheduleDateTime(deliveryDeadline)) {
+      res.status(400).json({ error: 'Enter a valid date and time (IST) for cargo readiness and the delivery deadline.' });
       return;
     }
     if (readyDate > deliveryDeadline) {
@@ -732,6 +734,46 @@ export function createApiRouter(): express.Router {
     res.json({ voyages: getAllVoyages() });
   });
 
+  router.post('/voyages/:id/location', requireAuth, requireRole('vessel_operator'), (req: AuthenticatedRequest, res) => {
+    const voyage = db.prepare('SELECT status FROM voyages WHERE id = ? AND operator_id = ?')
+      .get(req.params.id, req.user!.id);
+    if (!voyage) {
+      res.status(404).json({ error: 'Voyage unavailable for location sharing.' });
+      return;
+    }
+    if (!['Planned', 'Loading', 'In Transit'].includes(String(voyage.status))) {
+      res.status(409).json({ error: 'Location sharing is closed for this voyage.' });
+      return;
+    }
+    const leg: unknown = req.body?.leg;
+    const now = Date.now();
+    const fix = parseLocationFix(req.body, now);
+    if (!fix || (leg !== 'outbound' && leg !== 'return')) {
+      res.status(400).json({ error: 'A recent, valid GPS fix and sailing leg are required.' });
+      return;
+    }
+    const latest = db.prepare(`
+      SELECT captured_at, received_at FROM vessel_location_reports
+      WHERE voyage_id = ? AND leg = ? ORDER BY captured_at DESC LIMIT 1
+    `).get(req.params.id, leg);
+    if (latest && (fix.capturedAt <= Number(latest.captured_at) ||
+        now - Number(latest.received_at) < LOCATION_REPORT_INTERVAL_MS / 2)) {
+      res.status(429).json({ error: 'Waiting for a new GPS fix. Try again in a few seconds.' });
+      return;
+    }
+    db.prepare(`
+      INSERT INTO vessel_location_reports (voyage_id, leg, latitude, longitude, accuracy, captured_at, received_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).run(req.params.id, leg, fix.latitude, fix.longitude, fix.accuracy, fix.capturedAt, now);
+    db.prepare(`
+      DELETE FROM vessel_location_reports WHERE voyage_id = ? AND leg = ? AND captured_at IN (
+        SELECT captured_at FROM vessel_location_reports WHERE voyage_id = ? AND leg = ?
+        ORDER BY captured_at DESC LIMIT -1 OFFSET ?
+      )
+    `).run(req.params.id, leg, req.params.id, leg, LOCATION_HISTORY_LIMIT);
+    res.status(201).json({ receivedAt: now });
+  });
+
   router.post('/voyages', requireAuth, requireRole('vessel_operator', 'admin'), (req: AuthenticatedRequest, res) => {
     const user = req.user!;
     const {
@@ -775,6 +817,11 @@ export function createApiRouter(): express.Router {
     const portNames = new Set(getAllPorts().map((port) => port.name));
     if (!portNames.has(candidate.originPort) || !portNames.has(candidate.destinationPort)) {
       res.status(400).json({ error: 'Select registered origin and destination ports.' });
+      return;
+    }
+    if ([candidate.departureDate, candidate.arrivalDate, candidate.returnDepartureDate, candidate.returnArrivalDate]
+      .some((schedule) => !schedule.includes('T'))) {
+      res.status(400).json({ error: 'Enter departure and arrival times for both legs (IST).' });
       return;
     }
     const validation = validateVoyageSchedule(candidate, vessel, existingVoyages);
@@ -1048,6 +1095,26 @@ export function createApiRouter(): express.Router {
   // Bookings endpoints (transactional acceptance & status progression)
   router.get('/bookings', requireAuth, (req: AuthenticatedRequest, res) => {
     res.json({ bookings: getBookingsForNetwork(req.user!) });
+  });
+
+  router.get('/bookings/:id/location', requireAuth, (req: AuthenticatedRequest, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    const booking = db.prepare(`
+      SELECT b.voyage_id, b.leg FROM bookings b JOIN voyages v ON v.id = b.voyage_id
+      WHERE b.id = ? AND (b.owner_id = ? OR v.operator_id = ?)
+        AND b.status IN ('Confirmed', 'Loading', 'Loaded', 'In Transit')
+        AND v.status IN ('Planned', 'Loading', 'In Transit')
+    `).get(req.params.id, req.user!.id, req.user!.id);
+    if (!booking) {
+      res.status(404).json({ error: 'Tracking is unavailable for this booking.' });
+      return;
+    }
+    const points = db.prepare(`
+      SELECT latitude, longitude, accuracy, captured_at AS capturedAt, received_at AS receivedAt
+      FROM vessel_location_reports WHERE voyage_id = ? AND leg = ?
+      ORDER BY captured_at DESC LIMIT ?
+    `).all(String(booking.voyage_id), String(booking.leg), LOCATION_HISTORY_LIMIT).reverse();
+    res.json({ points, serverTime: Date.now() });
   });
 
   router.post('/bookings/:id/respond', requireAuth, requireRole('cargo_owner', 'admin'), (req: AuthenticatedRequest, res) => {
