@@ -5,7 +5,6 @@ import {
   CalendarRange,
   ClipboardList,
   Compass,
-  Database,
   Files,
   LayoutDashboard,
   Package,
@@ -26,54 +25,48 @@ import { PortOperatorView } from './components/PortOperatorView';
 import { AdminView } from './components/AdminView';
 import { CoastalView } from './components/CoastalView';
 import { CoastalPortStaff } from './components/CoastalPortStaff';
+import { WorkspaceHome } from './components/WorkspaceHome';
 import type { UserRole } from './shared/types';
 
-function getNavForRole(role: UserRole): { items: NavItem[]; defaultTab: string } {
+const homeItem: NavItem = { id: 'home', label: 'Overview', icon: LayoutDashboard };
+
+function getNavForRole(role: UserRole): NavItem[] {
   switch (role) {
     case 'cargo_owner':
-      return {
-        defaultTab: 'overview',
-        items: [
-          { id: 'overview', label: 'Overview & Bookings', icon: LayoutDashboard },
-          { id: 'register', label: 'Register Cargo', icon: PackagePlus },
-          { id: 'cargo', label: 'My Cargo', icon: Package },
-          { id: 'voyages', label: 'Available Voyages', icon: Ship },
-          { id: 'coastal', label: 'Coastal Consignments', icon: Files },
-        ],
-      };
+      return [
+        homeItem,
+        { id: 'overview', label: 'Bookings & payments', icon: ClipboardList },
+        { id: 'cargo', label: 'My cargo', icon: Package },
+        { id: 'register', label: 'Register cargo', icon: PackagePlus },
+        { id: 'voyages', label: 'Available voyages', icon: Ship },
+        { id: 'coastal', label: 'Coastal consignments', icon: Files },
+      ];
     case 'vessel_operator':
-      return {
-        defaultTab: 'planner',
-        items: [
-          { id: 'planner', label: 'Voyage Planner', icon: Compass },
-          { id: 'vessels', label: 'Fleet Vessels', icon: Ship },
-          { id: 'voyages', label: 'Create Voyage', icon: CalendarRange },
-          { id: 'bookings', label: 'Bookings', icon: ClipboardList },
-          { id: 'payments', label: 'Payments & QR', icon: QrCode },
-          { id: 'coastal', label: 'Coastal Consignments', icon: Files },
-        ],
-      };
+      return [
+        homeItem,
+        { id: 'planner', label: 'Voyage planner', icon: Compass },
+        { id: 'vessels', label: 'Fleet vessels', icon: Ship },
+        { id: 'voyages', label: 'Voyages', icon: CalendarRange },
+        { id: 'bookings', label: 'Bookings', icon: ClipboardList },
+        { id: 'coastal', label: 'Coastal consignments', icon: Files },
+        { id: 'payments', label: 'Payments & QR', icon: QrCode },
+      ];
     case 'port_operator':
-      return {
-        defaultTab: 'ports',
-        items: [
-          { id: 'ports', label: 'Port Availability', icon: Anchor },
-          { id: 'vessels', label: 'Vessel Schedule', icon: Ship },
-          { id: 'manifests', label: 'Cargo Manifests', icon: ClipboardList },
-          { id: 'coastal', label: 'Coastal Consignments', icon: Files },
-        ],
-      };
+      return [
+        homeItem,
+        { id: 'ports', label: 'Port availability', icon: Anchor },
+        { id: 'vessels', label: 'Vessel schedule', icon: Ship },
+        { id: 'manifests', label: 'Cargo manifests', icon: ClipboardList },
+        { id: 'coastal', label: 'Coastal consignments', icon: Files },
+      ];
     case 'admin':
-      return {
-        defaultTab: 'activity',
-        items: [
-          { id: 'activity', label: 'Platform Activity', icon: Activity },
-          { id: 'users', label: 'Manage Users', icon: Users },
-          { id: 'port-staff', label: 'Port Staff Access', icon: Anchor },
-          { id: 'coastal', label: 'Coastal Consignments', icon: Files },
-          { id: 'demo', label: 'Demo Data', icon: Database },
-        ],
-      };
+      return [
+        homeItem,
+        { id: 'coastal', label: 'Coastal consignments', icon: Files },
+        { id: 'activity', label: 'Platform activity', icon: Activity, group: 'Administration' },
+        { id: 'users', label: 'Manage users', icon: Users, group: 'Administration' },
+        { id: 'port-staff', label: 'Port staff access', icon: Anchor, group: 'Administration' },
+      ];
   }
 }
 
@@ -81,14 +74,19 @@ function AppShell() {
   const { user, loading } = useAuth();
   const [hash, setHash] = useState(() => window.location.hash);
   const authMode = hash === '#login' ? 'login' : hash === '#create-account' ? 'register' : null;
-  const [activeTab, setActiveTab] = useState<string>('planner');
+  const [activeTab, setActiveTab] = useState('home');
 
   useEffect(() => {
     if (user) {
-      setActiveTab(getNavForRole(user.role).defaultTab);
+      setActiveTab('home');
       window.scrollTo(0, 0);
     }
   }, [user?.id, user?.role]);
+
+  function selectTab(tab: string) {
+    setActiveTab(tab);
+    window.scrollTo(0, 0);
+  }
 
   useEffect(() => {
     function syncHash() {
@@ -114,29 +112,30 @@ function AppShell() {
     return authMode ? <AuthPage key={authMode} mode={authMode} /> : <LandingPage />;
   }
 
-  const navConfig = getNavForRole(user.role);
-  const currentTab = navConfig.items.some((i) => i.id === activeTab)
-    ? activeTab
-    : navConfig.defaultTab;
-  const pageTitle = navConfig.items.find((i) => i.id === currentTab)?.label || 'Dashboard';
+  const navItems = getNavForRole(user.role);
+  const current = navItems.find((item) => item.id === activeTab) ?? homeItem;
+  const currentTab = current.id;
+  const showRoleView = !['home', 'coastal', 'port-staff'].includes(currentTab);
 
   return (
     <DashboardLayout
-      navItems={navConfig.items}
+      key={user.id}
+      navItems={navItems}
       activeTab={currentTab}
-      onSelectTab={setActiveTab}
-      pageTitle={pageTitle}
+      onSelectTab={selectTab}
+      pageTitle={current.label}
     >
+      {currentTab === 'home' && <WorkspaceHome onSelectTab={selectTab} />}
       {currentTab === 'coastal' && <CoastalView key={user.id} />}
       {currentTab === 'port-staff' && user.role === 'admin' && <CoastalPortStaff />}
-      {currentTab !== 'coastal' && user.role === 'cargo_owner' && (
-        <CargoOwnerView activeTab={currentTab} onChangeTab={setActiveTab} />
+      {showRoleView && user.role === 'cargo_owner' && (
+        <CargoOwnerView activeTab={currentTab} onChangeTab={selectTab} />
       )}
-      {currentTab !== 'coastal' && user.role === 'vessel_operator' && (
-        <VesselOperatorView activeTab={currentTab} onChangeTab={setActiveTab} />
+      {showRoleView && user.role === 'vessel_operator' && (
+        <VesselOperatorView activeTab={currentTab} onChangeTab={selectTab} />
       )}
-      {currentTab !== 'coastal' && user.role === 'port_operator' && <PortOperatorView activeTab={currentTab} />}
-      {currentTab !== 'coastal' && currentTab !== 'port-staff' && user.role === 'admin' && <AdminView activeTab={currentTab} />}
+      {showRoleView && user.role === 'port_operator' && <PortOperatorView activeTab={currentTab} />}
+      {showRoleView && user.role === 'admin' && <AdminView activeTab={currentTab} />}
     </DashboardLayout>
   );
 }

@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { RotateCcw } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 import { useNetworkData } from '../context/NetworkDataContext';
 import type { AuditLog, UserProfile, UserRole } from '../shared/types';
@@ -9,10 +8,9 @@ interface AdminViewProps {
 }
 
 export function AdminView({ activeTab }: AdminViewProps) {
-  const { cargo, vessels, voyages, bookings, refresh } = useNetworkData();
+  const { cargo, vessels, voyages, bookings } = useNetworkData();
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [logs, setLogs] = useState<AuditLog[]>([]);
-  const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -44,23 +42,6 @@ export function AdminView({ activeTab }: AdminViewProps) {
       setFeedback('User role updated.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Role update failed.');
-    }
-  }
-
-  async function handleResetDemo() {
-    setBusy(true);
-    setError(null);
-    setFeedback(null);
-    try {
-      await apiRequest('/api/admin/reset-demo', { method: 'POST' });
-      await Promise.all([refresh(), loadAdminOverview()]);
-      setFeedback(
-        'Demonstration dataset restored: 5 matched cargo examples, 3 coastal vessels, 5 scheduled voyages, and 4 open ports.'
-      );
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Reset failed.');
-    } finally {
-      setBusy(false);
     }
   }
 
@@ -171,27 +152,6 @@ export function AdminView({ activeTab }: AdminViewProps) {
         </div>
       )}
 
-      {activeTab === 'demo' && (
-        <div className="bg-white border border-slate-200 rounded-xl p-6 max-w-2xl space-y-4">
-          <h2 className="font-display text-lg font-bold text-slate-900">
-            Demonstration Dataset Controls
-          </h2>
-          <p className="text-sm text-slate-600 leading-relaxed">
-            Restore the clean 5-example coastal network dataset: 4 open West Coast ports (New
-            Mangalore, Cochin, Mumbai, Mormugao), 3 coastal vessels (MV Coastal Express, MV
-            Sahyadri Reefer, MV Konkan Star), 5 scheduled voyages, and 5 matched cargo shipments.
-          </p>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void handleResetDemo()}
-            className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#0369A1] hover:bg-[#0B1F3A] disabled:opacity-50 rounded-lg transition-colors cursor-pointer"
-          >
-            <RotateCcw className="w-4 h-4" aria-hidden="true" />
-            <span>{busy ? 'Resetting...' : 'Reset Demo Dataset'}</span>
-          </button>
-        </div>
-      )}
     </div>
   );
 }

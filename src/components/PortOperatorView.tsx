@@ -67,7 +67,7 @@ function PortConfigCard({
             <h3 className="font-display text-lg font-bold text-slate-900">{port.name}</h3>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            {port.code} · {port.state} · Synthetic Operational Profile
+            {port.code} · {port.state}
           </p>
         </div>
         <span
@@ -237,14 +237,12 @@ export function PortOperatorView({ activeTab }: PortOperatorViewProps) {
 
   return (
     <div className="space-y-6">
-      <div className="p-4 bg-sky-50 border border-sky-200 rounded-xl text-xs text-sky-900 flex items-start gap-2.5">
-        <Info className="w-4 h-4 shrink-0 mt-0.5 text-[#0369A1]" aria-hidden="true" />
-        <p>
-          <strong>Synthetic Port Operations Notice:</strong> Port statuses, berth counts, and
-          equipment rules below are synthetic demonstration data. Commercial cargo allocation is
-          separate from official maritime safety and port clearance approvals.
+      {activeTab === 'ports' && (
+        <p className="flex items-start gap-2 text-sm text-slate-600">
+          <Info className="mt-0.5 size-4 shrink-0 text-tide" aria-hidden="true" />
+          Port readiness is recorded in this workspace. Confirm berth availability and clearances with the terminal.
         </p>
-      </div>
+      )}
 
       {error && (
         <div role="alert" className="p-4 bg-red-50 border border-red-200 rounded-xl text-sm text-red-800">

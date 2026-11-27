@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, CheckCircle2, Play, Ship, XCircle } from 'lucide-react';
+import { AlertCircle, Anchor, ArrowRight, CheckCircle2, Play, Ship, XCircle } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { useNetworkData } from '../context/NetworkDataContext';
@@ -19,10 +19,11 @@ export function VoyagePlannerView() {
 
   useEffect(() => {
     if (voyages.length > 0 && !voyages.some((v) => v.id === selectedVoyageId)) {
-      setSelectedVoyageId(voyages[0].id);
+      const preferred = voyages.find((voyage) => voyage.operatorId === user?.id && voyage.status === 'Planned');
+      setSelectedVoyageId((preferred ?? voyages[0]).id);
       setOptimization(null);
     }
-  }, [voyages, selectedVoyageId]);
+  }, [voyages, selectedVoyageId, user?.id]);
 
   const selectedVoyage = useMemo(
     () => voyages.find((v) => v.id === selectedVoyageId) ?? null,
@@ -165,100 +166,82 @@ export function VoyagePlannerView() {
 
   return (
     <div className="space-y-6">
-      {/* Top Planner Control Bar */}
-      <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-        <div className="space-y-3 flex-1">
-          <div className="max-w-2xl">
-            <label
-              htmlFor="planner-voyage-select"
-              className="block text-xs font-medium text-slate-500 mb-1"
-            >
-              Selected Coastal Voyage
-            </label>
+      <section className="workspace-panel overflow-hidden rounded-2xl" aria-label="Selected voyage">
+        <div className="flex flex-wrap items-end justify-between gap-4 p-4 sm:p-6">
+          <div className="min-w-0 flex-1 basis-64">
+            <label htmlFor="planner-voyage-select" className="mb-1.5 block text-sm font-bold text-harbor">Select a sailing</label>
             <select
               id="planner-voyage-select"
               value={selectedVoyageId}
-              onChange={(e) => {
-                setSelectedVoyageId(e.target.value);
+              onChange={(event) => {
+                setSelectedVoyageId(event.target.value);
                 setOptimization(null);
                 setMessage(null);
                 setError(null);
               }}
-              className="w-full px-3.5 py-2.5 text-sm font-medium border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-sky-600"
+              className="w-full max-w-2xl rounded-xl border border-harbor/20 bg-white px-3.5 py-2.5 text-sm font-semibold focus:outline-2 focus:outline-tide"
             >
-              {voyages.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.vesselName} · {v.originPort} → {v.destinationPort} ({v.departureDate})
+              {voyages.map((voyage) => (
+                <option key={voyage.id} value={voyage.id}>
+                  {voyage.vesselName} ? {voyage.originPort} ? {voyage.destinationPort} ({voyage.departureDate})
                 </option>
               ))}
             </select>
           </div>
-
-          {selectedVoyage && selectedVessel && (
-            <div className="flex flex-wrap gap-x-6 gap-y-2 text-xs text-slate-600 pt-1">
-              <span>
-                <strong className="text-slate-900">Vessel:</strong> {selectedVessel.vesselName} (
-                {selectedVessel.vesselType})
-              </span>
-              <span className="font-mono tabular-nums">
-                <strong className="font-sans text-slate-900">Available Capacity:</strong>{' '}
-                {selectedVoyage.availableCapacityTonnes} t · {selectedVoyage.availableVolumeM3} m³
-              </span>
-              <span>
-                <strong className="text-slate-900">Refrigeration:</strong>{' '}
-                {selectedVessel.refrigerated ? 'Yes' : 'Ambient Only'}
-              </span>
-              <span>
-                <strong className="text-slate-900">Outbound:</strong> {selectedVoyage.departureDate}{' '}
-                to {selectedVoyage.arrivalDate}
-              </span>
-              <span>
-                <strong className="text-slate-900">Return:</strong>{' '}
-                {selectedVoyage.returnDepartureDate} to {selectedVoyage.returnArrivalDate}
-              </span>
-            </div>
-          )}
-
-          {originPortObj && destPortObj && (
-            <div className="flex flex-wrap gap-4 text-xs pt-1">
-              <span
-                className={
-                  originPortObj.operationalStatus === 'Open'
-                    ? 'text-emerald-700 font-medium'
-                    : 'text-red-700 font-semibold'
-                }
-              >
-                {originPortObj.name}: {originPortObj.operationalStatus} · Berths{' '}
-                {originPortObj.berthsAvailable}/{originPortObj.totalBerths} · Loading{' '}
-                {originPortObj.loadingReadiness}
-              </span>
-              <span
-                className={
-                  destPortObj.operationalStatus === 'Open'
-                    ? 'text-emerald-700 font-medium'
-                    : 'text-red-700 font-semibold'
-                }
-              >
-                {destPortObj.name}: {destPortObj.operationalStatus} · Berths{' '}
-                {destPortObj.berthsAvailable}/{destPortObj.totalBerths} · Loading{' '}
-                {destPortObj.loadingReadiness}
-              </span>
-            </div>
-          )}
-        </div>
-
-        <div className="shrink-0">
           <button
-            type="button"
-            disabled={optimizing}
-            onClick={() => void handleOptimize()}
-            className="inline-flex items-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-[#0369A1] hover:bg-[#0B1F3A] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+            type="button" disabled={optimizing || !selectedVoyage} onClick={() => void handleOptimize()}
+            className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-tide px-4 py-2.5 text-sm font-bold text-white hover:bg-harbor disabled:opacity-50"
           >
-            <Play className="w-4 h-4" aria-hidden="true" />
-            <span>{optimizing ? 'Optimising...' : 'Optimise Cargo'}</span>
+            <Play className="size-4" aria-hidden="true" /> {optimizing ? 'Finding cargo matches?' : 'Optimise cargo'}
           </button>
         </div>
-      </div>
+
+        {selectedVoyage && (
+          <div className="border-t border-harbor/10 bg-sail px-4 py-5 sm:px-6">
+            <div className="grid grid-cols-[1fr_auto_1fr] items-start gap-3 sm:gap-5">
+              {[{ name: selectedVoyage.originPort, port: originPortObj }, { name: selectedVoyage.destinationPort, port: destPortObj }].map(({ name, port }, index) => (
+                <React.Fragment key={name}>
+                  {index === 1 && (
+                    <div className="flex items-center gap-2 pt-2 text-tide sm:min-w-24 sm:pt-3" aria-hidden="true">
+                      <span className="hidden h-px flex-1 bg-tide/30 sm:block" /><ArrowRight className="size-4 shrink-0" />
+                    </div>
+                  )}
+                  <div className={index === 1 ? 'min-w-0 text-right' : 'min-w-0'}>
+                    <p className="text-xs font-semibold text-slate-600">{index === 0 ? 'Origin' : 'Destination'}</p>
+                    <p className="mt-1 font-display text-sm font-extrabold leading-snug text-harbor sm:text-lg">{name}</p>
+                    {port && (
+                      <p className="mt-1.5 text-xs leading-relaxed text-slate-700">
+                        <span className={port.operationalStatus === 'Open' ? 'font-bold text-tide' : 'font-bold text-amber-900'}>{port.operationalStatus}</span>
+                        {' ? '}{port.berthsAvailable}/{port.totalBerths} berths ? {port.loadingReadiness}
+                      </p>
+                    )}
+                  </div>
+                </React.Fragment>
+              ))}
+            </div>
+
+            <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-harbor/10 pt-4 text-xs sm:grid-cols-4">
+              <div>
+                <dt className="flex items-center gap-1.5 text-slate-600"><Anchor className="size-3.5 text-tide" aria-hidden="true" /> Vessel</dt>
+                <dd className="mt-1 font-bold text-harbor">{selectedVoyage.vesselName}</dd>
+                {selectedVessel && <dd className="mt-0.5 text-slate-600">{selectedVessel.refrigerated ? 'Refrigerated' : 'Ambient cargo'}</dd>}
+              </div>
+              <div>
+                <dt className="text-slate-600">Capacity per leg</dt>
+                <dd className="mt-1 font-bold text-harbor tabular-nums">{selectedVoyage.availableCapacityTonnes} t ? {selectedVoyage.availableVolumeM3} m?</dd>
+              </div>
+              <div>
+                <dt className="text-slate-600">Outbound window</dt>
+                <dd className="mt-1 font-bold text-harbor tabular-nums">{selectedVoyage.departureDate} to {selectedVoyage.arrivalDate}</dd>
+              </div>
+              <div>
+                <dt className="text-slate-600">Return window</dt>
+                <dd className="mt-1 font-bold text-harbor tabular-nums">{selectedVoyage.returnDepartureDate} to {selectedVoyage.returnArrivalDate}</dd>
+              </div>
+            </dl>
+          </div>
+        )}
+      </section>
 
       {error && (
         <div role="alert" className="p-4 bg-red-50 border border-red-200 rounded-xl text-sm text-red-800 flex items-center gap-2">

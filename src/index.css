@@ -10,6 +10,71 @@
   --color-buoy: #cef186;
 }
 
+@layer components {
+  .workspace-shell {
+    background: #f1f5f2;
+  }
+
+  .workspace-rail {
+    background: #09262c;
+  }
+
+  .workspace-rail[open] {
+    display: flex;
+  }
+
+  .workspace-nav-item {
+    color: #cfdfdb;
+    transition: background-color 150ms ease, color 150ms ease;
+  }
+
+  .workspace-nav-item:hover {
+    background: #ffffff12;
+    color: white;
+  }
+
+  .workspace-nav-item[aria-current="page"] {
+    background: #cef186;
+    color: #09262c;
+  }
+
+  .workspace-shell :where(button, a, summary):focus-visible {
+    outline: 2px solid #176452;
+    outline-offset: 3px;
+  }
+
+  .workspace-rail :where(button, a):focus-visible,
+  .workspace-hero button:focus-visible {
+    outline-color: #cef186;
+  }
+
+  .workspace-hero {
+    background: #102e33;
+  }
+
+  .workspace-hero-shade {
+    background: linear-gradient(90deg, #102e33 13%, #102e33 35%, #102e33e8 50%, #102e3320 90%);
+  }
+
+  .workspace-panel {
+    background-color: #fff;
+    border: 1px solid #dce6df;
+    box-shadow: 0 2px 5px #102e3307;
+  }
+
+  .workspace-content :is(div, section, article, form)[class~="bg-white"][class~="rounded-xl"][class~="border"] {
+    border-color: #dce6df;
+    border-radius: 1rem;
+    box-shadow: 0 2px 5px #102e3307;
+  }
+
+  @media (max-width: 639px) {
+    .workspace-hero-shade {
+      background: linear-gradient(90deg, #102e33 10%, #102e33f5 48%, #102e338c);
+    }
+  }
+}
+
 @layer base {
   body {
     font-family: var(--font-sans);

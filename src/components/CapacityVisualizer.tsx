@@ -2,12 +2,12 @@ import React from 'react';
 import type { Booking, Cargo, LegOptimizationResult } from '../shared/types';
 
 const SEGMENT_COLORS = [
-  '#0B1F3A', // Deep Navy
-  '#0284C7', // Ocean Blue
-  '#0D9488', // Teal
-  '#2563EB', // Cobalt
-  '#0891B2', // Sea Cyan
-  '#D97706', // Warm Amber
+  '#123e45',
+  '#20866b',
+  '#3484a0',
+  '#75983f',
+  '#576e95',
+  '#b37a2f',
 ];
 
 interface CapacitySegment {
@@ -80,8 +80,9 @@ export function CapacityVisualizer({
             {legResult.arrivalDate}
           </p>
         </div>
-        <div className="font-mono text-2xl font-bold text-[#0369A1] tabular-nums">
-          {legResult.utilizationPct.toFixed(2)}% Utilised
+        <div className="rounded-xl bg-sail px-3 py-2 text-right">
+          <span className="block font-display text-2xl leading-none font-extrabold text-tide tabular-nums">{legResult.utilizationPct.toFixed(1)}%</span>
+          <span className="mt-1 block text-xs font-semibold text-slate-600">Planned weight use</span>
         </div>
       </div>
 
@@ -116,7 +117,7 @@ export function CapacityVisualizer({
       {/* Stacked Color-Coded Capacity Bar */}
       <div className="space-y-2">
         <div
-          className="w-full h-10 bg-slate-100 border border-slate-200 rounded-lg overflow-hidden flex"
+          className="flex h-5 w-full overflow-hidden rounded-full bg-slate-100 ring-1 ring-inset ring-slate-200"
           role="img"
           aria-label={`Vessel capacity bar showing ${legResult.utilizationPct.toFixed(2)}% allocated`}
         >
@@ -127,22 +128,10 @@ export function CapacityVisualizer({
                 key={seg.id}
                 style={{ width: `${widthPct}%`, backgroundColor: seg.color }}
                 title={`${seg.label} (${seg.owner}): ${seg.weightTonnes} t (${widthPct.toFixed(1)}%)`}
-                className="h-full flex items-center justify-center px-1.5 text-white text-xs font-medium truncate border-r border-white/25 transition-all"
-              >
-                {widthPct >= 12 ? `${seg.label} (${seg.weightTonnes}t)` : ''}
-              </div>
+                className="h-full border-r border-white/40"
+              />
             );
           })}
-          {legResult.remainingTonnes > 0 && (
-            <div
-              style={{ width: `${(legResult.remainingTonnes / totalCap) * 100}%` }}
-              className="h-full flex items-center justify-center text-xs text-slate-500 font-mono truncate px-2"
-            >
-              {legResult.remainingTonnes / totalCap >= 0.1
-                ? `${legResult.remainingTonnes.toFixed(0)}t free`
-                : ''}
-            </div>
-          )}
         </div>
 
         {/* Segment Legend */}
@@ -196,19 +185,19 @@ export function RoundTripUtilizationChart({
       label: 'Outbound Leg',
       pct: outboundPct,
       detail: `${outboundTonnes.toFixed(1)} / ${legCapacityTonnes.toFixed(1)} t`,
-      color: 'bg-[#0369A1]',
+      color: 'bg-tide',
     },
     {
       label: 'Return Leg',
       pct: returnPct,
       detail: `${returnTonnes.toFixed(1)} / ${legCapacityTonnes.toFixed(1)} t`,
-      color: 'bg-teal-600',
+      color: 'bg-cyan-700',
     },
     {
       label: 'Round-Trip Average',
       pct: roundTripPct,
       detail: `${(outboundTonnes + returnTonnes).toFixed(1)} / ${(legCapacityTonnes * 2).toFixed(1)} t`,
-      color: 'bg-[#0B1F3A]',
+      color: 'bg-harbor',
     },
   ];
 
