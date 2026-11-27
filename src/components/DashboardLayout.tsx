@@ -1,5 +1,5 @@
 ﻿import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
-import { Anchor, Bell, ChevronRight, LogOut, Menu, RefreshCw, X } from 'lucide-react';
+import { Anchor, Bell, ChevronRight, LogOut, Menu, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useNetworkData } from '../context/NetworkDataContext';
 import type { UserRole } from '../shared/types';
@@ -29,9 +29,8 @@ const iconButton = 'relative grid size-10 shrink-0 cursor-pointer place-items-ce
 
 export function DashboardLayout({ navItems, activeTab, onSelectTab, pageTitle, children }: DashboardLayoutProps) {
   const { user, logout } = useAuth();
-  const { notifications, markAllNotificationsRead, refresh, error: syncError } = useNetworkData();
+  const { notifications, markAllNotificationsRead, error: syncError } = useNetworkData();
   const [notifOpen, setNotifOpen] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
   const [markingRead, setMarkingRead] = useState(false);
   const [notificationError, setNotificationError] = useState('');
   const [signingOut, setSigningOut] = useState(false);
@@ -69,15 +68,6 @@ export function DashboardLayout({ navItems, activeTab, onSelectTab, pageTitle, c
       document.removeEventListener('keydown', closeOnEscape);
     };
   }, [notifOpen]);
-
-  async function refreshWorkspace() {
-    setRefreshing(true);
-    try {
-      await refresh();
-    } finally {
-      setRefreshing(false);
-    }
-  }
 
   async function markRead() {
     setMarkingRead(true);
@@ -195,9 +185,6 @@ export function DashboardLayout({ navItems, activeTab, onSelectTab, pageTitle, c
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-2">
-              <button type="button" disabled={refreshing} onClick={() => void refreshWorkspace()} aria-label="Refresh workspace data" title="Refresh workspace data" className={iconButton}>
-                <RefreshCw className={`size-4 ${refreshing ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
-              </button>
               <div ref={notificationArea} className="relative">
                 <button
                   ref={notificationButton} type="button" aria-expanded={notifOpen} aria-controls="workspace-notifications"
