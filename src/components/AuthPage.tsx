@@ -18,7 +18,11 @@ type RegistrationRole = Exclude<UserRole, 'admin'>;
 const fieldClass = 'w-full min-w-0 rounded-xl border border-harbor/20 bg-white px-3.5 py-3 text-sm text-harbor placeholder:text-harbor/50 focus:border-tide focus:outline-2 focus:outline-tide focus:-outline-offset-1';
 const labelClass = 'mb-1.5 block text-sm font-bold text-harbor';
 
-export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
+export function AuthPage({ mode, claimLink, switchHref }: {
+  mode: 'login' | 'register';
+  claimLink?: boolean;
+  switchHref?: string;
+}) {
   const { login, register, demoLogin, googleLogin, demoAccountsEnabled } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -86,7 +90,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
               {isLogin ? 'Log in to Sagar Setu' : 'Create your account'}
             </h1>
             <p className="mt-2 text-sm leading-relaxed text-harbor/75">
-              {isLogin ? 'Enter your credentials to open your workspace.' : 'Choose the role that matches your work.'}
+              {claimLink ? 'Use the email address the sender entered for this shipment.' : isLogin ? 'Enter your credentials to open your workspace.' : 'Choose the role that matches your work.'}
             </p>
 
             {error && <p role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
@@ -103,14 +107,14 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
                       <label className={labelClass} htmlFor="auth-org">Organisation</label>
                       <input id="auth-org" className={fieldClass} autoComplete="organization" required minLength={2} value={organization} onChange={(event) => setOrganization(event.target.value)} />
                     </div>
-                    <div>
+                    {!claimLink && <div>
                       <label className={labelClass} htmlFor="auth-role">Your role</label>
                       <select id="auth-role" className={fieldClass} value={role} onChange={(event) => setRole(event.target.value as RegistrationRole)}>
                         <option value="cargo_owner">Cargo owner</option>
                         <option value="vessel_operator">Vessel operator</option>
                         <option value="port_operator">Port operator</option>
                       </select>
-                    </div>
+                    </div>}
                   </>
                 )}
 
@@ -177,13 +181,13 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
 
             <p className="mt-5 text-center text-sm text-harbor/75">
               {isLogin ? 'New to Sagar Setu?' : 'Already have an account?'}{' '}
-              <a href={isLogin ? '#create-account' : '#login'} className="font-bold text-tide underline decoration-tide/40 underline-offset-4 hover:decoration-tide">
+              <a href={switchHref ?? (isLogin ? '#create-account' : '#login')} className="font-bold text-tide underline decoration-tide/40 underline-offset-4 hover:decoration-tide">
                 {isLogin ? 'Create an account' : 'Log in'}
               </a>
             </p>
           </div>
 
-          {isLogin && demoAccountsEnabled && (
+          {isLogin && demoAccountsEnabled && !claimLink && (
             <details className="group mt-4 rounded-2xl border border-harbor/15 bg-white/70 px-4 sm:px-5">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg py-3.5 text-sm font-bold focus-visible:outline-2 focus-visible:outline-tide [&::-webkit-details-marker]:hidden">
                 Sign in to a demo account <ChevronDown className="size-4 text-tide transition-transform group-open:rotate-180" aria-hidden="true" />

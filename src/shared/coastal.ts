@@ -13,7 +13,7 @@ export const coastalSteps = [
   { id: 'loaded', title: 'Cargo loaded on vessel', actor: 'origin', button: 'Record loading' },
   { id: 'sailed', title: 'Vessel departs', actor: 'carrier', button: 'Record departure' },
   { id: 'arrived', title: 'Vessel arrives', actor: 'carrier', button: 'Record arrival' },
-  { id: 'released', title: 'Destination terminal hands cargo over', actor: 'destination', button: 'Record release and gate-out' },
+  { id: 'released', title: 'Destination terminal hands cargo over', actor: 'destination', button: 'Verify pickup and record release' },
   { id: 'received', title: 'Consignee confirms receipt', actor: 'receiver', button: 'Confirm receipt' },
 ] as const satisfies ReadonlyArray<{ id: string; title: string; actor: CoastalActor; button: string }>;
 
@@ -24,23 +24,17 @@ export interface CoastalField {
   label: string;
   type?: 'text' | 'email' | 'date' | 'number';
   optional?: boolean;
+  additional?: boolean;
   options?: readonly string[];
   when?: { field: string; value: string };
   help?: string;
 }
 
 export const consignmentFields: readonly CoastalField[] = [
-  { id: 'consignor', label: 'Consignor legal name' },
-  { id: 'consignorGstin', label: 'Consignor GSTIN', optional: true },
+  { id: 'consignee', label: 'Receiver name or company' },
+  { id: 'consigneeEmail', label: 'Receiver email', type: 'email', help: 'The receiver uses this email to sign in and claim the cargo.' },
   { id: 'dispatchAddress', label: 'Dispatch address' },
-  { id: 'dispatchPin', label: 'Dispatch PIN code' },
-  { id: 'consignee', label: 'Consignee legal name' },
-  { id: 'consigneeGstin', label: 'Consignee GSTIN', optional: true },
-  { id: 'consigneeEmail', label: 'Receiving representative’s Sagar Setu email', type: 'email', help: 'Share the private claim code only with the representative you have authorised.' },
   { id: 'deliveryAddress', label: 'Final delivery or pickup address' },
-  { id: 'deliveryPin', label: 'Delivery PIN code' },
-  { id: 'description', label: 'Goods and packaging description', help: 'Use the description on your movement document. Example: 200 sealed bags of rice.' },
-  { id: 'hsn', label: 'HSN from movement document', optional: true },
   { id: 'packages', label: 'Number of packages', type: 'number' },
   { id: 'packing', label: 'Handling form', options: ['Bagged, crated or palletised', 'Dry container'] },
   { id: 'container', label: 'Container number', when: { field: 'packing', value: 'Dry container' } },
@@ -48,12 +42,19 @@ export const consignmentFields: readonly CoastalField[] = [
   { id: 'vgm', label: 'Verified gross mass (kg)', type: 'number', when: { field: 'packing', value: 'Dry container' } },
   { id: 'documentType', label: 'Movement document type', options: ['Tax invoice', 'Bill of supply', 'Delivery challan'] },
   { id: 'documentNumber', label: 'Invoice / bill / challan number' },
-  { id: 'documentDate', label: 'Movement document date', type: 'date' },
-  { id: 'value', label: 'Consignment value (INR)', type: 'number' },
-  { id: 'movementReason', label: 'Reason for movement', options: ['Supply', 'Stock transfer / own use', 'Job work', 'Sales return', 'Other domestic movement'] },
   { id: 'ewayStatus', label: 'E-way bill applicability', options: ['E-way bill recorded', 'Not applicable'] },
   { id: 'ewayNumber', label: '12-digit e-way bill number', when: { field: 'ewayStatus', value: 'E-way bill recorded' } },
   { id: 'ewayReason', label: 'Basis for e-way bill not being applicable', when: { field: 'ewayStatus', value: 'Not applicable' } },
+  { id: 'consignor', label: 'Consignor legal name', optional: true, additional: true },
+  { id: 'consignorGstin', label: 'Consignor GSTIN', optional: true, additional: true },
+  { id: 'consigneeGstin', label: 'Consignee GSTIN', optional: true, additional: true },
+  { id: 'dispatchPin', label: 'Dispatch PIN code', optional: true, additional: true },
+  { id: 'deliveryPin', label: 'Delivery PIN code', optional: true, additional: true },
+  { id: 'description', label: 'Goods and packaging description', optional: true, additional: true },
+  { id: 'hsn', label: 'HSN from movement document', optional: true, additional: true },
+  { id: 'documentDate', label: 'Movement document date', type: 'date', optional: true, additional: true },
+  { id: 'value', label: 'Consignment value (INR)', type: 'number', optional: true, additional: true },
+  { id: 'movementReason', label: 'Reason for movement', optional: true, additional: true, options: ['Supply', 'Stock transfer / own use', 'Job work', 'Sales return', 'Other domestic movement'] },
 ];
 
 export const handoffFields: Record<CoastalStep, readonly CoastalField[]> = {
@@ -82,7 +83,7 @@ export const handoffFields: Record<CoastalStep, readonly CoastalField[]> = {
   released: [
     { id: 'deliveryOrder', label: 'Carrier delivery order or approved release document number' },
     { id: 'gateOut', label: 'Terminal delivery ticket / gate-out reference' },
-    { id: 'collector', label: 'Authorised collector or collecting company' },
+    { id: 'collector', label: 'Name on the collector’s photo ID' },
     { id: 'vehicle', label: 'Outbound vehicle registration', optional: true },
     { id: 'releaseBasis', label: 'External release checks recorded', help: 'Record any applicable Customs/terminal release reference and how collector authority was checked.' },
   ],
@@ -118,5 +119,7 @@ export interface CoastalRecord {
   canEdit: boolean;
   canInvite: boolean;
   consigneeClaimed: boolean;
+  canAuthorisePickup: boolean;
+  pickup: { collector: string; expiresAt: string } | null;
   nextAction: CoastalStep | null;
 }

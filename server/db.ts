@@ -167,6 +167,14 @@ db.exec(`
     updated_at TEXT NOT NULL
   );
 
+  CREATE TABLE IF NOT EXISTS coastal_pickup_authorisations (
+    booking_id TEXT PRIMARY KEY REFERENCES coastal_consignments(booking_id) ON DELETE CASCADE,
+    consignee_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    collector TEXT NOT NULL,
+    code_hash TEXT NOT NULL,
+    expires_at INTEGER NOT NULL
+  );
+
   CREATE TABLE IF NOT EXISTS coastal_handoffs (
     booking_id TEXT NOT NULL REFERENCES coastal_consignments(booking_id) ON DELETE CASCADE,
     step TEXT NOT NULL,

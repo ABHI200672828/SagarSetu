@@ -73,8 +73,20 @@ function getNavForRole(role: UserRole): NavItem[] {
 function AppShell() {
   const { user, loading } = useAuth();
   const [hash, setHash] = useState(() => window.location.hash);
-  const authMode = hash === '#login' ? 'login' : hash === '#create-account' ? 'register' : null;
+  const claimParams = hash.startsWith('#claim?') ? new URLSearchParams(hash.slice(7)) : null;
+  const bookingId = claimParams?.get('booking') ?? '';
+  const code = claimParams?.get('code') ?? '';
+  const claimInvite = /^[\w-]{1,128}$/.test(bookingId) && /^[\w-]{24}$/.test(code) ? { bookingId, code } : null;
+  const authMode = claimInvite
+    ? claimParams?.get('mode') === 'register' ? 'register' : 'login'
+    : hash === '#login' ? 'login' : hash === '#create-account' ? 'register' : null;
   const [activeTab, setActiveTab] = useState('home');
+
+  function clearClaimLink() {
+    if (!claimInvite) return;
+    window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+    setHash('');
+  }
 
   useEffect(() => {
     if (user) {
@@ -84,6 +96,7 @@ function AppShell() {
   }, [user?.id, user?.role]);
 
   function selectTab(tab: string) {
+    if (tab !== 'coastal') clearClaimLink();
     setActiveTab(tab);
     window.scrollTo(0, 0);
   }
@@ -109,11 +122,16 @@ function AppShell() {
   }
 
   if (!user) {
-    return authMode ? <AuthPage key={authMode} mode={authMode} /> : <LandingPage />;
+    let switchHref: string | undefined;
+    if (claimInvite && claimParams) {
+      claimParams.set('mode', authMode === 'login' ? 'register' : 'login');
+      switchHref = '#claim?' + claimParams.toString();
+    }
+    return authMode ? <AuthPage key={authMode} mode={authMode} claimLink={Boolean(claimInvite)} switchHref={switchHref} /> : <LandingPage />;
   }
 
   const navItems = getNavForRole(user.role);
-  const current = navItems.find((item) => item.id === activeTab) ?? homeItem;
+  const current = navItems.find((item) => item.id === (claimInvite ? 'coastal' : activeTab)) ?? homeItem;
   const currentTab = current.id;
   const showRoleView = !['home', 'coastal', 'port-staff'].includes(currentTab);
 
@@ -126,7 +144,10 @@ function AppShell() {
       pageTitle={current.label}
     >
       {currentTab === 'home' && <WorkspaceHome onSelectTab={selectTab} />}
-      {currentTab === 'coastal' && <CoastalView key={user.id} />}
+      {currentTab === 'coastal' && <CoastalView key={user.id} claimInvite={claimInvite} onClaimLinkUsed={() => {
+        setActiveTab('coastal');
+        clearClaimLink();
+      }} />}
       {currentTab === 'port-staff' && user.role === 'admin' && <CoastalPortStaff />}
       {showRoleView && user.role === 'cargo_owner' && (
         <CargoOwnerView activeTab={currentTab} onChangeTab={selectTab} />

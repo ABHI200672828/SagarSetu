@@ -28,14 +28,19 @@ interface RecordRow {
   consignee_user_id: string | null;
   claim_hash: string | null;
   claim_expires_at: number | null;
+  pickup_collector: string | null;
+  pickup_expires_at: number | null;
 }
 
 const selectRecord = `
   SELECT b.*, c.cargo_name, c.commodity_type, c.owner_name, c.origin_port, c.destination_port,
          c.is_hazardous, c.temperature_req, v.vessel_name, d.details_json, d.consignee_user_id,
-         d.claim_hash, d.claim_expires_at
+         d.claim_hash, d.claim_expires_at, pickup.collector AS pickup_collector,
+         pickup.expires_at AS pickup_expires_at
     FROM bookings b JOIN cargo c ON c.id = b.cargo_id JOIN voyages v ON v.id = b.voyage_id
     LEFT JOIN coastal_consignments d ON d.booking_id = b.id
+    LEFT JOIN coastal_pickup_authorisations pickup ON pickup.booking_id = b.id
+      AND pickup.consignee_user_id = d.consignee_user_id
 `;
 
 const bookingStatusAfter: Partial<Record<CoastalStep, BookingStatus>> = {
@@ -125,6 +130,12 @@ function project(row: RecordRow, user: UserProfile, ports: Set<string>): Coastal
   const events = readEvents(row.id);
   const next = coastalSteps[events.length];
   const isShipper = user.role === 'cargo_owner' && user.id === row.owner_id;
+  const isReceiver = actorCanPerform('receiver', row, user, ports);
+  const canRelease = next?.id === 'released' && row.status === 'In Transit';
+  const isDestination = actorCanPerform('destination', row, user, ports);
+  const pickup = (isReceiver || isDestination) && row.pickup_collector && row.pickup_expires_at
+    ? { collector: row.pickup_collector, expiresAt: new Date(row.pickup_expires_at).toISOString() }
+    : null;
   return {
     id: row.id,
     cargoName: row.cargo_name, commodityType: row.commodity_type, originPort: row.origin_port,
@@ -135,6 +146,8 @@ function project(row: RecordRow, user: UserProfile, ports: Set<string>): Coastal
     canEdit: isShipper && row.status === 'Confirmed' && events.length === 0,
     canInvite: isShipper && Boolean(row.details_json) && !row.consignee_user_id && events.length < coastalSteps.length,
     consigneeClaimed: Boolean(row.consignee_user_id),
+    canAuthorisePickup: isReceiver && canRelease,
+    pickup,
     nextAction: row.details_json && next && row.status === requiredBookingStatus[next.id]
       && actorCanPerform(next.actor, row, user, ports) ? next.id : null,
   };
@@ -169,8 +182,8 @@ function readFields(input: unknown, fields: readonly CoastalField[]): Record<str
 
 function readConsignment(input: unknown): Record<string, string> {
   const values = readFields(input, consignmentFields);
-  if (![values.dispatchPin, values.deliveryPin].every((pin) => /^[1-9]\d{5}$/.test(pin))) {
-    throw new WorkflowError(400, 'Dispatch and delivery PIN codes must each have six digits.');
+  if ([values.dispatchPin, values.deliveryPin].some((pin) => pin && !/^[1-9]\d{5}$/.test(pin))) {
+    throw new WorkflowError(400, 'Enter six digits for any dispatch or delivery PIN code.');
   }
   if (!/^\d+$/.test(values.packages)) throw new WorkflowError(400, 'Enter a whole number of packages.');
   if (values.ewayNumber && !/^\d{12}$/.test(values.ewayNumber)) {
@@ -195,6 +208,39 @@ function readConsignment(input: unknown): Record<string, string> {
 
 function hashCode(code: string): string {
   return crypto.createHash('sha256').update(code).digest('hex');
+}
+
+function normaliseCollectorName(name: string): string {
+  return name.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+function requirePickupReceiver(row: RecordRow, user: UserProfile) {
+  if (row.consignee_user_id !== user.id) {
+    throw new WorkflowError(404, 'Consignment is unavailable to this receiving account.');
+  }
+  if (row.status !== 'In Transit' || coastalSteps[readEvents(row.id).length]?.id !== 'released') {
+    throw new WorkflowError(409, 'Pickup can be authorised after arrival and before terminal release.');
+  }
+}
+
+function verifyPickup(row: RecordRow, collector: string, code: unknown, identityChecked: unknown): string {
+  if (identityChecked !== true) {
+    throw new WorkflowError(400, 'Check the collector’s photo ID before releasing the cargo.');
+  }
+  const pickup = db.prepare(
+    'SELECT collector, code_hash, expires_at FROM coastal_pickup_authorisations WHERE booking_id = ? AND consignee_user_id = ?'
+  ).get(row.id, row.consignee_user_id) as { collector: string; code_hash: string; expires_at: number } | undefined;
+  if (!pickup || pickup.expires_at <= Date.now()) {
+    throw new WorkflowError(409, 'Ask the consignee for a current pickup authorisation before releasing the cargo.');
+  }
+  if (normaliseCollectorName(collector) !== normaliseCollectorName(pickup.collector)) {
+    throw new WorkflowError(400, 'The name on the photo ID does not match the authorised collector.');
+  }
+  if (typeof code !== 'string' || !/^[\w-]{16}$/.test(code.trim()) ||
+      !crypto.timingSafeEqual(Buffer.from(hashCode(code.trim()), 'hex'), Buffer.from(pickup.code_hash, 'hex'))) {
+    throw new WorkflowError(400, 'The pickup code does not match this consignment.');
+  }
+  return pickup.collector;
 }
 
 function audit(user: UserProfile, action: string, details: string) {
@@ -290,8 +336,41 @@ export function createCoastalRouter(broadcast: (resource: string) => void) {
     res.json({ ok: true });
   }));
 
+  router.post('/coastal/consignments/:id/pickup', requireAuth, requireRole('cargo_owner'), handler((req, res, user) => {
+    const collector = typeof req.body?.collector === 'string' ? req.body.collector.trim().replace(/\s+/g, ' ') : '';
+    if (collector.length < 2 || collector.length > 120 || !/\p{L}/u.test(collector)) {
+      throw new WorkflowError(400, 'Enter the individual collector’s full name as shown on their photo ID.');
+    }
+    const code = crypto.randomBytes(12).toString('base64url');
+    const expires = Date.now() + 24 * 60 * 60 * 1000;
+    atomic(() => {
+      const row = readRecord(req.params.id);
+      requirePickupReceiver(row, user);
+      db.prepare(`
+        INSERT INTO coastal_pickup_authorisations (booking_id, consignee_user_id, collector, code_hash, expires_at)
+        VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(booking_id) DO UPDATE SET consignee_user_id = excluded.consignee_user_id,
+          collector = excluded.collector, code_hash = excluded.code_hash, expires_at = excluded.expires_at
+      `).run(row.id, user.id, collector, hashCode(code), expires);
+      audit(user, 'COASTAL_PICKUP_AUTHORISED', `Authorised pickup for booking ${row.id}.`);
+    });
+    broadcast('bookings');
+    res.setHeader('Cache-Control', 'no-store').json({ code, collector, expiresAt: new Date(expires).toISOString() });
+  }));
+
+  router.delete('/coastal/consignments/:id/pickup', requireAuth, requireRole('cargo_owner'), handler((req, res, user) => {
+    atomic(() => {
+      const row = readRecord(req.params.id);
+      requirePickupReceiver(row, user);
+      const result = db.prepare('DELETE FROM coastal_pickup_authorisations WHERE booking_id = ?').run(row.id);
+      if (result.changes) audit(user, 'COASTAL_PICKUP_REVOKED', `Revoked pickup authorisation for booking ${row.id}.`);
+    });
+    broadcast('bookings');
+    res.json({ ok: true });
+  }));
+
   router.post('/coastal/consignments/:id/handoffs', requireAuth, handler((req, res, user) => {
-    const { step, references, confirmed } = req.body ?? {};
+    const { step, references, confirmed, pickupCode, identityChecked } = req.body ?? {};
     const definition = coastalSteps.find((entry) => entry.id === step);
     if (!definition || confirmed !== true) throw new WorkflowError(400, 'Confirm the recorded event and supply its references.');
     const values = readFields(references, handoffFields[definition.id]);
@@ -306,6 +385,11 @@ export function createCoastalRouter(broadcast: (resource: string) => void) {
       const expected = coastalSteps[readEvents(row.id).length];
       if (expected?.id !== definition.id || row.status !== requiredBookingStatus[definition.id]) {
         throw new WorkflowError(409, 'This handoff is out of order or has already been recorded. Refresh the consignment.');
+      }
+      if (definition.id === 'released') {
+        values.collector = verifyPickup(row, values.collector, pickupCode, identityChecked);
+        db.prepare('DELETE FROM coastal_pickup_authorisations WHERE booking_id = ?').run(row.id);
+        audit(user, 'COASTAL_PICKUP_VERIFIED', `Recorded the collector ID check and used the pickup code for booking ${row.id}.`);
       }
       const now = new Date().toISOString();
       db.prepare('INSERT INTO coastal_handoffs VALUES (?, ?, ?, ?, ?, ?)')
