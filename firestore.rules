@@ -1,0 +1,382 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'abhishekashaukar@gmail.com' ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin')
+      );
+    }
+
+    function userHasRole(roleName) {
+      return isVerified() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == roleName;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'name', 'email', 'organization', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'name', 'email', 'organization', 'role', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.organization is string && data.organization.size() >= 1 && data.organization.size() <= 160 &&
+        data.role in ['cargo_owner', 'vessel_operator', 'port_operator', 'admin'] &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidPort(data) {
+      return data.keys().hasAll(['id', 'name', 'code', 'operationalStatus', 'berthsAvailable', 'totalBerths', 'loadingReadiness', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'name', 'code', 'state', 'operationalStatus', 'supportedCategories', 'handlingEquipment', 'berthsAvailable', 'totalBerths', 'loadingReadiness', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+        data.code is string && data.code.size() >= 2 && data.code.size() <= 16 &&
+        (!('state' in data) || (data.state is string && data.state.size() <= 80)) &&
+        data.operationalStatus in ['Open', 'Restricted', 'Closed'] &&
+        (!('supportedCategories' in data) || (data.supportedCategories is list && data.supportedCategories.size() >= 1 && data.supportedCategories.size() <= 20 && data.supportedCategories[0] is string)) &&
+        (!('handlingEquipment' in data) || (data.handlingEquipment is list && data.handlingEquipment.size() >= 1 && data.handlingEquipment.size() <= 20 && data.handlingEquipment[0] is string)) &&
+        data.berthsAvailable is int && data.berthsAvailable >= 0 && data.berthsAvailable <= 50 &&
+        data.totalBerths is int && data.totalBerths >= 1 && data.totalBerths <= 50 &&
+        data.berthsAvailable <= data.totalBerths &&
+        data.loadingReadiness in ['Ready', 'Limited', 'Halted'] &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCargo(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'cargoName', 'commodityType', 'weightTonnes', 'volumeM3',
+          'originPort', 'destinationPort', 'readyDate', 'deliveryDeadline',
+          'temperatureReq', 'isHazardous', 'status', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'ownerName', 'cargoName', 'commodityType', 'weightTonnes', 'volumeM3',
+          'originPort', 'destinationPort', 'readyDate', 'deliveryDeadline',
+          'temperatureReq', 'isHazardous', 'specialHandling', 'status', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerId) &&
+        (!('ownerName' in data) || (data.ownerName is string && data.ownerName.size() <= 120)) &&
+        data.cargoName is string && data.cargoName.size() >= 2 && data.cargoName.size() <= 120 &&
+        data.commodityType is string && data.commodityType.size() >= 2 && data.commodityType.size() <= 60 &&
+        data.weightTonnes is number && data.weightTonnes > 0 && data.weightTonnes <= 50000 &&
+        data.volumeM3 is number && data.volumeM3 > 0 && data.volumeM3 <= 100000 &&
+        data.originPort is string && data.originPort.size() >= 2 && data.originPort.size() <= 120 &&
+        data.destinationPort is string && data.destinationPort.size() >= 2 && data.destinationPort.size() <= 120 &&
+        data.originPort != data.destinationPort &&
+        data.readyDate is string && data.readyDate.size() >= 8 && data.readyDate.size() <= 32 &&
+        data.deliveryDeadline is string && data.deliveryDeadline.size() >= 8 && data.deliveryDeadline.size() <= 32 &&
+        data.temperatureReq in ['Ambient', 'Chilled (2-8C)', 'Frozen (-18C)'] &&
+        data.isHazardous is bool &&
+        (!('specialHandling' in data) || (data.specialHandling is string && data.specialHandling.size() <= 240)) &&
+        data.status in ['Registered', 'Requested', 'Proposed', 'Booked', 'Loading', 'Loaded', 'In Transit', 'Delivered', 'Specialist Review'] &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidVessel(data) {
+      return data.keys().hasAll([
+          'id', 'operatorId', 'vesselName', 'vesselType', 'capacityTonnes',
+          'capacityVolumeM3', 'refrigerated', 'homePort', 'availabilityStatus', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'operatorId', 'vesselName', 'vesselType', 'capacityTonnes',
+          'capacityVolumeM3', 'supportedCargoTypes', 'refrigerated', 'handlingCapabilities',
+          'homePort', 'availabilityStatus', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.operatorId) &&
+        data.vesselName is string && data.vesselName.size() >= 2 && data.vesselName.size() <= 120 &&
+        data.vesselType is string && data.vesselType.size() >= 2 && data.vesselType.size() <= 80 &&
+        data.capacityTonnes is number && data.capacityTonnes > 0 && data.capacityTonnes <= 100000 &&
+        data.capacityVolumeM3 is number && data.capacityVolumeM3 > 0 && data.capacityVolumeM3 <= 200000 &&
+        (!('supportedCargoTypes' in data) || (data.supportedCargoTypes is list && data.supportedCargoTypes.size() >= 1 && data.supportedCargoTypes.size() <= 20 && data.supportedCargoTypes[0] is string)) &&
+        data.refrigerated is bool &&
+        (!('handlingCapabilities' in data) || (data.handlingCapabilities is list && data.handlingCapabilities.size() >= 1 && data.handlingCapabilities.size() <= 20 && data.handlingCapabilities[0] is string)) &&
+        data.homePort is string && data.homePort.size() >= 2 && data.homePort.size() <= 120 &&
+        data.availabilityStatus in ['Available', 'On Voyage', 'Maintenance'] &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidVoyage(data) {
+      return data.keys().hasAll([
+          'id', 'vesselId', 'operatorId', 'originPort', 'destinationPort',
+          'departureDate', 'arrivalDate', 'returnDepartureDate', 'returnArrivalDate',
+          'availableCapacityTonnes', 'availableVolumeM3', 'status', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'vesselId', 'operatorId', 'originPort', 'destinationPort',
+          'departureDate', 'arrivalDate', 'returnDepartureDate', 'returnArrivalDate',
+          'availableCapacityTonnes', 'availableVolumeM3', 'allocatedTonnes', 'allocatedVolumeM3',
+          'returnAllocatedTonnes', 'returnAllocatedVolumeM3', 'status', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.vesselId) &&
+        isValidId(data.operatorId) &&
+        data.originPort is string && data.originPort.size() >= 2 && data.originPort.size() <= 120 &&
+        data.destinationPort is string && data.destinationPort.size() >= 2 && data.destinationPort.size() <= 120 &&
+        data.originPort != data.destinationPort &&
+        data.departureDate is string && data.departureDate.size() >= 8 && data.departureDate.size() <= 32 &&
+        data.arrivalDate is string && data.arrivalDate.size() >= 8 && data.arrivalDate.size() <= 32 &&
+        data.returnDepartureDate is string && data.returnDepartureDate.size() >= 8 && data.returnDepartureDate.size() <= 32 &&
+        data.returnArrivalDate is string && data.returnArrivalDate.size() >= 8 && data.returnArrivalDate.size() <= 32 &&
+        data.availableCapacityTonnes is number && data.availableCapacityTonnes > 0 && data.availableCapacityTonnes <= 100000 &&
+        data.availableVolumeM3 is number && data.availableVolumeM3 > 0 && data.availableVolumeM3 <= 200000 &&
+        (!('allocatedTonnes' in data) || (data.allocatedTonnes is number && data.allocatedTonnes >= 0 && data.allocatedTonnes <= data.availableCapacityTonnes)) &&
+        (!('allocatedVolumeM3' in data) || (data.allocatedVolumeM3 is number && data.allocatedVolumeM3 >= 0 && data.allocatedVolumeM3 <= data.availableVolumeM3)) &&
+        (!('returnAllocatedTonnes' in data) || (data.returnAllocatedTonnes is number && data.returnAllocatedTonnes >= 0 && data.returnAllocatedTonnes <= data.availableCapacityTonnes)) &&
+        (!('returnAllocatedVolumeM3' in data) || (data.returnAllocatedVolumeM3 is number && data.returnAllocatedVolumeM3 >= 0 && data.returnAllocatedVolumeM3 <= data.availableVolumeM3)) &&
+        data.status in ['Planned', 'Loading', 'In Transit', 'Completed', 'Cancelled'] &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidBooking(data) {
+      return data.keys().hasAll([
+          'id', 'voyageId', 'cargoId', 'ownerId', 'operatorId', 'leg',
+          'weightTonnes', 'volumeM3', 'status', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'voyageId', 'cargoId', 'ownerId', 'operatorId', 'leg',
+          'weightTonnes', 'volumeM3', 'status', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.voyageId) &&
+        isValidId(data.cargoId) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.operatorId) &&
+        data.leg in ['outbound', 'return'] &&
+        data.weightTonnes is number && data.weightTonnes > 0 && data.weightTonnes <= 50000 &&
+        data.volumeM3 is number && data.volumeM3 > 0 && data.volumeM3 <= 100000 &&
+        data.status in ['Requested', 'Proposed', 'Confirmed', 'Rejected', 'Loading', 'Loaded', 'In Transit', 'Delivered'] &&
+        data.createdAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isSignedIn() && existing().uid == request.auth.uid;
+      allow create: if isValidId(userId) &&
+        isVerified() &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().role in ['cargo_owner', 'vessel_operator', 'port_operator'] &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(userId) &&
+        isVerified() &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          isAdmin() ||
+          (isOwner(userId) &&
+            incoming().role == existing().role &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'organization']))
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /ports/{portId} {
+      allow get: if isValidId(portId) && isSignedIn();
+      allow list: if isSignedIn() && existing().operationalStatus in ['Open', 'Restricted', 'Closed'];
+      allow create: if isValidId(portId) &&
+        isAdmin() &&
+        isValidPort(incoming()) &&
+        incoming().id == portId &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(portId) &&
+        isVerified() &&
+        isValidPort(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (userHasRole('port_operator') &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'operationalStatus', 'supportedCategories', 'handlingEquipment',
+              'berthsAvailable', 'loadingReadiness', 'updatedAt'
+            ]))
+        );
+      allow delete: if isValidId(portId) && isAdmin();
+    }
+
+    match /cargo/{cargoId} {
+      allow get: if isValidId(cargoId) && isSignedIn();
+      allow list: if isSignedIn() && existing().status in [
+        'Registered', 'Requested', 'Proposed', 'Booked', 'Loading', 'Loaded', 'In Transit', 'Delivered', 'Specialist Review'
+      ];
+      allow create: if isValidId(cargoId) &&
+        isVerified() &&
+        isValidCargo(incoming()) &&
+        incoming().id == cargoId &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().status in ['Registered', 'Specialist Review'] &&
+        incoming().createdAt == request.time &&
+        (userHasRole('cargo_owner') || isAdmin());
+      allow update: if isValidId(cargoId) &&
+        isVerified() &&
+        isValidCargo(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        existing().status != 'Delivered' &&
+        (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status']) &&
+            incoming().status in ['Registered', 'Requested', 'Booked']) ||
+          (userHasRole('vessel_operator') &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status']) &&
+            incoming().status in ['Proposed', 'Booked', 'In Transit']) ||
+          (userHasRole('port_operator') &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status']) &&
+            incoming().status in ['Loading', 'Loaded', 'In Transit', 'Delivered'])
+        );
+      allow delete: if isValidId(cargoId) &&
+        (isAdmin() || (isVerified() && existing().ownerId == request.auth.uid && existing().status == 'Registered'));
+    }
+
+    match /vessels/{vesselId} {
+      allow get: if isValidId(vesselId) && isSignedIn();
+      allow list: if isSignedIn() && existing().availabilityStatus in ['Available', 'On Voyage', 'Maintenance'];
+      allow create: if isValidId(vesselId) &&
+        isVerified() &&
+        isValidVessel(incoming()) &&
+        incoming().id == vesselId &&
+        incoming().operatorId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        (userHasRole('vessel_operator') || isAdmin());
+      allow update: if isValidId(vesselId) &&
+        isVerified() &&
+        isValidVessel(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().operatorId == existing().operatorId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          isAdmin() ||
+          (existing().operatorId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'availabilityStatus', 'capacityTonnes', 'capacityVolumeM3',
+              'supportedCargoTypes', 'handlingCapabilities'
+            ]))
+        );
+      allow delete: if isValidId(vesselId) && (isAdmin() || (isVerified() && existing().operatorId == request.auth.uid));
+    }
+
+    match /voyages/{voyageId} {
+      allow get: if isValidId(voyageId) && isSignedIn();
+      allow list: if isSignedIn() && existing().status in ['Planned', 'Loading', 'In Transit', 'Completed', 'Cancelled'];
+      allow create: if isValidId(voyageId) &&
+        isVerified() &&
+        isValidVoyage(incoming()) &&
+        incoming().id == voyageId &&
+        incoming().operatorId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        exists(/databases/$(database)/documents/vessels/$(incoming().vesselId)) &&
+        get(/databases/$(database)/documents/vessels/$(incoming().vesselId)).data.operatorId == request.auth.uid &&
+        (userHasRole('vessel_operator') || isAdmin());
+      allow update: if isValidId(voyageId) &&
+        isVerified() &&
+        isValidVoyage(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().vesselId == existing().vesselId &&
+        incoming().operatorId == existing().operatorId &&
+        incoming().createdAt == existing().createdAt &&
+        existing().status != 'Completed' &&
+        existing().status != 'Cancelled' &&
+        (
+          isAdmin() ||
+          (existing().operatorId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'allocatedTonnes', 'allocatedVolumeM3', 'returnAllocatedTonnes',
+              'returnAllocatedVolumeM3', 'status'
+            ])) ||
+          (userHasRole('cargo_owner') &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'allocatedTonnes', 'allocatedVolumeM3', 'returnAllocatedTonnes', 'returnAllocatedVolumeM3'
+            ])) ||
+          (userHasRole('port_operator') &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status']))
+        );
+      allow delete: if isValidId(voyageId) && (isAdmin() || (isVerified() && existing().operatorId == request.auth.uid));
+    }
+
+    match /bookings/{bookingId} {
+      allow get: if isValidId(bookingId) && isSignedIn() &&
+        (existing().ownerId == request.auth.uid || existing().operatorId == request.auth.uid || userHasRole('port_operator') || isAdmin());
+      allow list: if isSignedIn() &&
+        (existing().ownerId == request.auth.uid || existing().operatorId == request.auth.uid);
+      allow create: if isValidId(bookingId) &&
+        isVerified() &&
+        isValidBooking(incoming()) &&
+        incoming().id == bookingId &&
+        incoming().createdAt == request.time &&
+        exists(/databases/$(database)/documents/voyages/$(incoming().voyageId)) &&
+        exists(/databases/$(database)/documents/cargo/$(incoming().cargoId)) &&
+        (
+          (incoming().operatorId == request.auth.uid &&
+            incoming().status == 'Proposed' &&
+            (userHasRole('vessel_operator') || isAdmin())) ||
+          (incoming().ownerId == request.auth.uid &&
+            incoming().status == 'Requested' &&
+            (userHasRole('cargo_owner') || isAdmin()))
+        );
+      allow update: if isValidId(bookingId) &&
+        isVerified() &&
+        isValidBooking(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().voyageId == existing().voyageId &&
+        incoming().cargoId == existing().cargoId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().operatorId == existing().operatorId &&
+        incoming().createdAt == existing().createdAt &&
+        existing().status != 'Delivered' &&
+        existing().status != 'Rejected' &&
+        (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid &&
+            existing().status == 'Proposed' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status']) &&
+            incoming().status in ['Confirmed', 'Rejected']) ||
+          (existing().operatorId == request.auth.uid &&
+            existing().status == 'Requested' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status']) &&
+            incoming().status in ['Confirmed', 'Rejected']) ||
+          (existing().operatorId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status']) &&
+            incoming().status in ['In Transit', 'Delivered']) ||
+          (userHasRole('port_operator') &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status']) &&
+            incoming().status in ['Loading', 'Loaded', 'In Transit', 'Delivered'])
+        );
+      allow delete: if isValidId(bookingId) && isAdmin();
+    }
+  }
+}

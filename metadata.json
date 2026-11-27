@@ -1,0 +1,6 @@
+{
+  "name": "SAGAR SETU — Coastal Cargo Aggregation Network",
+  "description": "Connect Cargo. Optimise Capacity. Transform Coastal Trade. Smart coastal cargo consolidation, vessel capacity optimisation, and port coordination.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

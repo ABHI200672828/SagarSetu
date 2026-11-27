@@ -1,0 +1,156 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated stakeholder profile with assigned platform role.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 160 },
+        "organization": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "role": {
+          "type": "string",
+          "enum": ["cargo_owner", "vessel_operator", "port_operator", "admin"]
+        },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "email", "organization", "role", "createdAt"]
+    },
+    "Port": {
+      "title": "Port",
+      "description": "Coastal port operational status, supported commodities, and berth availability.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "code": { "type": "string", "minLength": 2, "maxLength": 16 },
+        "state": { "type": "string", "maxLength": 80 },
+        "operationalStatus": { "type": "string", "enum": ["Open", "Restricted", "Closed"] },
+        "supportedCategories": { "type": "array" },
+        "handlingEquipment": { "type": "array" },
+        "berthsAvailable": { "type": "integer" },
+        "totalBerths": { "type": "integer" },
+        "loadingReadiness": { "type": "string", "enum": ["Ready", "Limited", "Halted"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "code", "operationalStatus", "berthsAvailable", "totalBerths", "loadingReadiness", "updatedAt"]
+    },
+    "Cargo": {
+      "title": "Cargo",
+      "description": "Commercial cargo shipment registered by a cargo owner.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "maxLength": 120 },
+        "cargoName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "commodityType": { "type": "string", "maxLength": 60 },
+        "weightTonnes": { "type": "number" },
+        "volumeM3": { "type": "number" },
+        "originPort": { "type": "string", "maxLength": 120 },
+        "destinationPort": { "type": "string", "maxLength": 120 },
+        "readyDate": { "type": "string", "maxLength": 32 },
+        "deliveryDeadline": { "type": "string", "maxLength": 32 },
+        "temperatureReq": { "type": "string", "enum": ["Ambient", "Chilled (2-8C)", "Frozen (-18C)"] },
+        "isHazardous": { "type": "boolean" },
+        "specialHandling": { "type": "string", "maxLength": 240 },
+        "status": {
+          "type": "string",
+          "enum": ["Registered", "Requested", "Proposed", "Booked", "Loading", "Loaded", "In Transit", "Delivered", "Specialist Review"]
+        },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "cargoName", "commodityType", "weightTonnes", "volumeM3", "originPort", "destinationPort", "readyDate", "deliveryDeadline", "temperatureReq", "isHazardous", "status", "createdAt"]
+    },
+    "Vessel": {
+      "title": "Vessel",
+      "description": "Coastal cargo vessel registered by a shipping operator.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "operatorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vesselName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "vesselType": { "type": "string", "maxLength": 80 },
+        "capacityTonnes": { "type": "number" },
+        "capacityVolumeM3": { "type": "number" },
+        "supportedCargoTypes": { "type": "array" },
+        "refrigerated": { "type": "boolean" },
+        "handlingCapabilities": { "type": "array" },
+        "homePort": { "type": "string", "maxLength": 120 },
+        "availabilityStatus": { "type": "string", "enum": ["Available", "On Voyage", "Maintenance"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "operatorId", "vesselName", "vesselType", "capacityTonnes", "capacityVolumeM3", "refrigerated", "homePort", "availabilityStatus", "createdAt"]
+    },
+    "Voyage": {
+      "title": "Voyage",
+      "description": "Planned coastal outbound and return journey for a vessel.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vesselId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "operatorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "originPort": { "type": "string", "maxLength": 120 },
+        "destinationPort": { "type": "string", "maxLength": 120 },
+        "departureDate": { "type": "string", "maxLength": 32 },
+        "arrivalDate": { "type": "string", "maxLength": 32 },
+        "returnDepartureDate": { "type": "string", "maxLength": 32 },
+        "returnArrivalDate": { "type": "string", "maxLength": 32 },
+        "availableCapacityTonnes": { "type": "number" },
+        "availableVolumeM3": { "type": "number" },
+        "allocatedTonnes": { "type": "number" },
+        "allocatedVolumeM3": { "type": "number" },
+        "returnAllocatedTonnes": { "type": "number" },
+        "returnAllocatedVolumeM3": { "type": "number" },
+        "status": { "type": "string", "enum": ["Planned", "Loading", "In Transit", "Completed", "Cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "vesselId", "operatorId", "originPort", "destinationPort", "departureDate", "arrivalDate", "returnDepartureDate", "returnArrivalDate", "availableCapacityTonnes", "availableVolumeM3", "status", "createdAt"]
+    },
+    "Booking": {
+      "title": "Booking",
+      "description": "Cargo allocation proposal and confirmed booking on a voyage leg.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "voyageId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cargoId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "operatorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "leg": { "type": "string", "enum": ["outbound", "return"] },
+        "weightTonnes": { "type": "number" },
+        "volumeM3": { "type": "number" },
+        "status": { "type": "string", "enum": ["Requested", "Proposed", "Confirmed", "Rejected", "Loading", "Loaded", "In Transit", "Delivered"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "voyageId", "cargoId", "ownerId", "operatorId", "leg", "weightTonnes", "volumeM3", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Stakeholder account profiles isolated by userId."
+    },
+    "/ports/{portId}": {
+      "schema": { "$ref": "#/entities/Port" },
+      "description": "Coastal port availability and facility records."
+    },
+    "/cargo/{cargoId}": {
+      "schema": { "$ref": "#/entities/Cargo" },
+      "description": "Registered cargo requests visible to operators."
+    },
+    "/vessels/{vesselId}": {
+      "schema": { "$ref": "#/entities/Vessel" },
+      "description": "Registered coastal vessels."
+    },
+    "/voyages/{voyageId}": {
+      "schema": { "$ref": "#/entities/Voyage" },
+      "description": "Scheduled coastal voyages with capacity tracking."
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/Booking" },
+      "description": "Transactional cargo bookings linked to voyages and cargo owners."
+    }
+  }
+}
