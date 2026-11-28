@@ -79,6 +79,7 @@ export function writeBookingReceipt(doc: PDFKit.PDFDocument, booking: Booking, c
   heading('Freight');
   if (booking.freightAmountInr) field('Amount', amount.format(booking.freightAmountInr));
   field('Payment status', booking.paymentStatus === 'Submitted' ? 'Awaiting verification' : booking.paymentStatus);
+  field('Payment ID / UTR', booking.paymentReference ?? undefined);
   if (booking.paidAt) field('Payment confirmed', `${localTime.format(new Date(booking.paidAt))} IST`);
   doc.end();
 }
