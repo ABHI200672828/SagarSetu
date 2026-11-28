@@ -12,6 +12,7 @@ import { apiRequest } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { useNetworkData } from '../context/NetworkDataContext';
 import { VesselTrackingCard } from './VesselTrackingCard';
+import { BookingReceipt } from './BookingReceipt';
 import { SHOW_COASTAL_CONSIGNMENTS } from '../shared/coastal';
 import { evaluateCargoEligibility } from '../shared/optimizer';
 import { formatSailingLeg, formatVoyageSchedule } from '../shared/voyageSchedule';
@@ -827,6 +828,7 @@ export function CargoOwnerView({ activeTab, onChangeTab }: CargoOwnerViewProps) 
                         </div>
                       </div>
 
+                      {b.status === 'Confirmed' && <BookingReceipt bookingId={b.id} />}
                       <VesselTrackingCard booking={b} voyage={bookedVoyage} />
 
                       {isPayOpen && canSettlePayment && b.paymentStatus !== 'Paid' && b.paymentStatus !== 'Submitted' &&

@@ -5,6 +5,7 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
+    optimizeDeps: { include: ['pdfkit'] },
     plugins: [
       react(),
       tailwindcss(),

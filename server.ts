@@ -18,6 +18,7 @@ async function startServer(): Promise<void> {
   if (!isProduction) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
+      configLoader: 'runner',
       server: { middlewareMode: true },
       appType: 'spa',
     });

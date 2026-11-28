@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import express from 'express';
 import type { Response } from 'express';
 import { createCoastalRouter } from './coastal';
+import { sendBookingReceipt } from './bookingReceipt';
 import { adminEmail, canUseAccount, demoAccountIds, demoAccountsEnabled } from './config';
 import { isCoastalPilotCargo } from '../src/shared/coastal';
 import { isScheduleDateTime } from '../src/shared/voyageSchedule';
@@ -1096,6 +1097,8 @@ export function createApiRouter(): express.Router {
   router.get('/bookings', requireAuth, (req: AuthenticatedRequest, res) => {
     res.json({ bookings: getBookingsForNetwork(req.user!) });
   });
+
+  router.post('/bookings/:id/receipt', requireAuth, sendBookingReceipt);
 
   router.get('/bookings/:id/location', requireAuth, (req: AuthenticatedRequest, res) => {
     res.set('Cache-Control', 'private, no-store');
