@@ -817,12 +817,12 @@ export function VesselOperatorView({ activeTab, onChangeTab }: VesselOperatorVie
                             Open coastal handoffs
                           </button>
                         )}
-                        {!b.coastalRequired && (b.status === 'Confirmed' ||
+                        {!b.hasShippingInstructions && (b.status === 'Confirmed' ||
                           b.status === 'Loading' ||
                           b.status === 'Loaded' ||
                           b.status === 'In Transit') && (
                           <div className="inline-flex items-center justify-end gap-2">
-                            {b.status === 'Loaded' && (
+                            {!b.coastalRequired && b.status === 'Loaded' && (
                               <button
                                 type="button"
                                 disabled={busy}
@@ -839,7 +839,7 @@ export function VesselOperatorView({ activeTab, onChangeTab }: VesselOperatorVie
                               className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 disabled:opacity-50 rounded-lg whitespace-nowrap cursor-pointer"
                             >
                               <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                              <span>Goods Reached</span>
+                              <span>Destination reached</span>
                             </button>
                           </div>
                         )}

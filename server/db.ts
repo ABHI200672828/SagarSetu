@@ -808,6 +808,7 @@ export function mapBooking(row: Record<string, unknown>): Booking {
     volumeM3: Number(row.volume_m3),
     status: row.status as Booking['status'],
     coastalRequired: Boolean(row.coastal_required),
+    hasShippingInstructions: Boolean(row.has_shipping_instructions),
     freightAmountInr: Number(row.freight_amount_inr ?? 0),
     paymentStatus: (row.payment_status as Booking['paymentStatus']) || 'Unpaid',
     paymentMethod: row.payment_method ? (row.payment_method as Booking['paymentMethod']) : null,

@@ -136,6 +136,7 @@ export interface Booking {
   volumeM3: number;
   status: BookingStatus;
   coastalRequired?: boolean;
+  hasShippingInstructions?: boolean;
   freightAmountInr?: number;
   paymentStatus?: BookingPaymentStatus;
   paymentMethod?: PaymentMethodType | null;

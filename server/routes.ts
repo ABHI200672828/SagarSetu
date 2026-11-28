@@ -91,7 +91,8 @@ function getAllVoyages() {
 function getAllBookings() {
   const rows = db
     .prepare(
-      `SELECT b.*, c.cargo_name, c.commodity_type, c.owner_name, c.origin_port, c.destination_port, c.delivery_deadline, v.vessel_name
+      `SELECT b.*, c.cargo_name, c.commodity_type, c.owner_name, c.origin_port, c.destination_port, c.delivery_deadline, v.vessel_name,
+              EXISTS (SELECT 1 FROM coastal_consignments d WHERE d.booking_id = b.id) AS has_shipping_instructions
        FROM bookings b
        JOIN cargo c ON b.cargo_id = c.id
        JOIN voyages v ON b.voyage_id = v.id
@@ -1548,14 +1549,23 @@ export function createApiRouter(): express.Router {
           res.status(400).json({ error: 'Only confirmed bookings can enter loading or transit.' });
           return;
         }
-        if (booking.coastalRequired) {
-          db.exec('ROLLBACK');
-          res.status(409).json({ error: 'Use the Coastal Consignments workspace to record the documented handoff.' });
-          return;
-        }
         if (user.role === 'vessel_operator' && booking.operatorId !== user.id) {
           db.exec('ROLLBACK');
           res.status(403).json({ error: 'Only the assigned vessel operator can update this booking.' });
+          return;
+        }
+        if (booking.status === 'Delivered') {
+          db.exec('ROLLBACK');
+          if (status === 'Delivered' && user.role === 'vessel_operator') res.json({ status });
+          else res.status(409).json({ error: 'This shipment has already reached its destination.' });
+          return;
+        }
+        // A dry-cargo booking can have the coastal flag before a documented handoff exists.
+        const operatorArrival = user.role === 'vessel_operator' && status === 'Delivered';
+        if (booking.coastalRequired && (!operatorArrival ||
+            db.prepare('SELECT 1 FROM coastal_consignments WHERE booking_id = ?').get(booking.id))) {
+          db.exec('ROLLBACK');
+          res.status(409).json({ error: 'Use the Coastal Consignments workspace to record the documented handoff.' });
           return;
         }
         const cargo = mapCargo(
@@ -1571,7 +1581,8 @@ export function createApiRouter(): express.Router {
           }
         }
 
-        db.prepare('UPDATE bookings SET status = ? WHERE id = ?').run(status, booking.id);
+        db.prepare('UPDATE bookings SET status = ?, coastal_required = ? WHERE id = ?')
+          .run(status, operatorArrival ? 0 : Number(booking.coastalRequired), booking.id);
         db.prepare('UPDATE cargo SET status = ? WHERE id = ?').run(status, booking.cargoId);
 
         if (status === 'Loading') {
@@ -1584,7 +1595,7 @@ export function createApiRouter(): express.Router {
           booking.ownerId,
           status === 'Delivered' ? 'Goods Reached Destination' : `Shipment Status: ${status}`,
           status === 'Delivered'
-            ? `Your cargo "${cargo.cargoName}" has reached ${booking.destinationPort}. You can now delete or hold this shipment record.`
+            ? `Your cargo "${cargo.cargoName}" has reached ${cargo.destinationPort}. You can now delete or hold this shipment record.`
             : `Your cargo "${cargo.cargoName}" is now marked as ${status}.`
         );
         addAuditLog(
